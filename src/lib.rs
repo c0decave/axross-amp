@@ -20,6 +20,8 @@ pub mod bidi;
 #[cfg(target_os = "linux")]
 pub mod bluetooth;
 #[cfg(target_os = "linux")]
+pub mod bluetooth_keep;
+#[cfg(target_os = "linux")]
 pub mod bluetooth_ui;
 pub mod cover;
 pub mod covers;

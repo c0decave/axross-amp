@@ -419,6 +419,13 @@ pub struct App {
     mixer_page: crate::mixer_ui::MixerPage,
     #[cfg(target_os = "linux")]
     bluetooth_page: crate::bluetooth_ui::BluetoothPage,
+    /// Bluetooth's *Keep connected*: what the keeper was last told of the
+    /// playback, and whether the engine holds its output open for a kept
+    /// device.
+    #[cfg(target_os = "linux")]
+    keep_told_playing: bool,
+    #[cfg(target_os = "linux")]
+    keep_holding: bool,
     /// The output device chosen for the player ("" the default).
     output_choice: String,
     gate: KeyGate,
@@ -979,7 +986,11 @@ impl App {
             tab: Tab::Player,
             mixer_page: Default::default(),
             #[cfg(target_os = "linux")]
-            bluetooth_page: Default::default(),
+            bluetooth_page: crate::bluetooth_ui::BluetoothPage::keeping(amp.bluetooth_keep.clone()),
+            #[cfg(target_os = "linux")]
+            keep_told_playing: false,
+            #[cfg(target_os = "linux")]
+            keep_holding: false,
             output_choice: output,
             gate: KeyGate::default(),
             wheel: 0.0,
@@ -1041,6 +1052,15 @@ impl App {
                     ctx.request_repaint()
                 }),
             });
+        }
+        // Bluetooth's *Keep connected*: a kept device is connected from the
+        // start (the client on threads of its own: no wait for D-Bus here,
+        // whether the bus and BlueZ are there or not)
+        #[cfg(target_os = "linux")]
+        if !app.bluetooth_page.kept.is_empty() {
+            let ctx = cc.egui_ctx.clone();
+            app.bluetooth_page
+                .start_client(move || ctx.request_repaint());
         }
         app.scanner.scan(&app.playlist.tracks);
         // (the display view open when it ended: opened there again once
@@ -1119,12 +1139,68 @@ impl App {
                 let preset = self.eq.preset.clone();
                 self.set_eq(self.eq.gains, Some(&preset));
             }
+            PlayerChange::KeepConnected { address, on } => {
+                self.amp.bluetooth_keep.retain(|a| *a != address);
+                if on && self.amp.bluetooth_keep.len() < state::MAX_KEPT_DEVICES {
+                    self.amp.bluetooth_keep.push(address);
+                }
+                self.amp_dirty = true;
+            }
         }
+    }
+
+    /// Bluetooth's *Keep connected*, every frame: the keeper told when
+    /// playback starts and stops (Play connects a kept device), and the
+    /// engine's output held open - silence rendered while paused - while a
+    /// kept device is connected and the player's output is its own or the
+    /// default; let go as before otherwise (nothing kept: nothing held, no
+    /// silent stream).
+    #[cfg(target_os = "linux")]
+    fn bluetooth_keep(&mut self) {
+        let Some(client) = self.bluetooth_page.client.as_ref() else {
+            if std::mem::take(&mut self.keep_holding) {
+                self.engine.send(Command::HoldOutput(false));
+            }
+            return;
+        };
+        // (told only while a device is kept: nothing kept, no word to it)
+        let playing = self.playing() && !self.bluetooth_page.kept.is_empty();
+        if playing != self.keep_told_playing {
+            self.keep_told_playing = playing;
+            client.keep_playing(playing);
+        }
+        let connected = if self.bluetooth_page.kept.is_empty() {
+            Vec::new()
+        } else {
+            client.keep_connected()
+        };
+        let hold = connected.iter().any(|address| {
+            self.output_choice.is_empty()
+                || crate::bluetooth::find_sink(
+                    &[(self.output_choice.clone(), String::new())],
+                    address,
+                    &[],
+                )
+                .is_some()
+        });
+        if hold != self.keep_holding {
+            self.keep_holding = hold;
+            self.engine.send(Command::HoldOutput(hold));
+        }
+    }
+
+    /// Whether the engine's output is held open for a kept Bluetooth device (tests).
+    #[cfg(target_os = "linux")]
+    pub fn keep_holding(&self) -> bool {
+        self.keep_holding
     }
 
     #[cfg(target_os = "linux")]
     fn bluetooth_tab(&mut self, ui: &mut Ui) {
         let wake = ui.ctx().clone();
+        if self.bluetooth_page.output_choice != self.output_choice {
+            self.bluetooth_page.output_choice = self.output_choice.clone();
+        }
         let changes =
             crate::bluetooth_ui::show(ui, &mut self.bluetooth_page, move || wake.request_repaint());
         for change in changes {
@@ -6880,6 +6956,8 @@ impl eframe::App for App {
         }
         #[cfg(target_os = "linux")]
         self.desktop(ctx);
+        #[cfg(target_os = "linux")]
+        self.bluetooth_keep();
         self.sync_queue();
         self.window_title(ctx);
         self.save(false);

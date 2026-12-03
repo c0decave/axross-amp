@@ -21,7 +21,13 @@ impl Bus {
     pub fn start() -> Option<Bus> {
         let script = PathBuf::from(std::env::var_os("AMP_FAKE_BLUEZ")?);
         let python = std::env::var("AMP_PYTHON").unwrap_or_else(|_| "python3".into());
-        let dir = std::env::temp_dir().join(format!("amp-bluez-{}", std::process::id()));
+        // (one folder a bus: tests of one binary may each start their own)
+        static BUSES: std::sync::atomic::AtomicUsize = std::sync::atomic::AtomicUsize::new(0);
+        let dir = std::env::temp_dir().join(format!(
+            "amp-bluez-{}-{}",
+            std::process::id(),
+            BUSES.fetch_add(1, std::sync::atomic::Ordering::Relaxed)
+        ));
         let _ = std::fs::remove_dir_all(&dir);
         std::fs::create_dir_all(&dir).unwrap();
         let mut daemon = Command::new("dbus-daemon")

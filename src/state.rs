@@ -215,6 +215,23 @@ pub struct AmpSettings {
     /// false: cut to an ellipsis, their whole in a tooltip - as reduced
     /// motion has them (`"scroll_titles"`; WCAG 2.2.2, review of 0.17.1 M5).
     pub scroll_titles: bool,
+    /// Bluetooth devices kept connected (Linux; the Bluetooth tab's *Keep
+    /// connected*, src/bluetooth_keep.rs): their addresses, upper case
+    /// (`"bluetooth_keep_connected"`; none by default).
+    pub bluetooth_keep: Vec<String>,
+}
+
+/// The most devices *Keep connected* is kept for.
+pub const MAX_KEPT_DEVICES: usize = 32;
+
+/// A Bluetooth address as kept in the file: "AA:BB:CC:DD:EE:FF" (None: not one).
+pub fn bluetooth_address(text: &str) -> Option<String> {
+    let a = text.trim().to_uppercase();
+    let ok = a.len() == 17
+        && a.split(':').count() == 6
+        && a.split(':')
+            .all(|p| p.len() == 2 && p.chars().all(|c| c.is_ascii_hexdigit()));
+    ok.then_some(a)
 }
 
 /// The loudness targets offered: LUFS and what aims at it.
@@ -255,6 +272,7 @@ impl Default for AmpSettings {
             graphics: "auto".into(),
             generated_covers: true,
             scroll_titles: true,
+            bluetooth_keep: Vec::new(),
         }
     }
 }
@@ -375,6 +393,19 @@ pub fn read_amp(path: &Path) -> AmpSettings {
     if let Some(b) = map.get("scroll_titles").and_then(|v| v.as_bool()) {
         settings.scroll_titles = b;
     }
+    if let Some(Value::Array(list)) = map.get("bluetooth_keep_connected") {
+        for a in list
+            .iter()
+            .filter_map(Value::as_str)
+            .filter_map(bluetooth_address)
+        {
+            if !settings.bluetooth_keep.contains(&a)
+                && settings.bluetooth_keep.len() < MAX_KEPT_DEVICES
+            {
+                settings.bluetooth_keep.push(a);
+            }
+        }
+    }
     // (the mode; a player of 0.15 - "update_check" alone, which it always
     // wrote - keeps its choice: off, nothing to the network, unless ticked,
     // then said. Taken for no choice, every 0.15 user was asking GitHub
@@ -446,6 +477,14 @@ pub fn write_amp(path: &Path, settings: &AmpSettings) -> std::io::Result<()> {
     map.insert("design".into(), json!(settings.design));
     map.insert("graphics".into(), json!(settings.graphics));
     map.insert("scroll_titles".into(), json!(settings.scroll_titles));
+    if settings.bluetooth_keep.is_empty() {
+        map.remove("bluetooth_keep_connected");
+    } else {
+        map.insert(
+            "bluetooth_keep_connected".into(),
+            json!(settings.bluetooth_keep),
+        );
+    }
     map.insert(
         "covers".into(),
         json!(if settings.generated_covers {
@@ -1362,6 +1401,40 @@ mod tests {
         assert_eq!(back["tracks"][1]["duration"], json!(61));
     }
 
+    /// *Keep connected*'s devices: addresses only (upper case, once each,
+    /// at most [`MAX_KEPT_DEVICES`]); none kept, no key in the file.
+    #[test]
+    fn the_kept_bluetooth_devices_are_read_leniently() {
+        let (_dir, path) = temp("amp-bt");
+        fs::write(
+            &path,
+            r#"{"bluetooth_keep_connected": ["aa:bb:cc:dd:ee:01", "AA:BB:CC:DD:EE:01",
+                "not an address", 7, "11:22:33:44:55", "11:22:33:44:55:6G", " 11:22:33:44:55:66 "],
+                "other": 1}"#,
+        )
+        .unwrap();
+        let mut settings = read_amp(&path);
+        assert_eq!(
+            settings.bluetooth_keep,
+            ["AA:BB:CC:DD:EE:01", "11:22:33:44:55:66"]
+        );
+        let many: Vec<String> = (0..100).map(|i| format!("00:00:00:00:00:{i:02}")).collect();
+        fs::write(
+            &path,
+            json!({ "bluetooth_keep_connected": many }).to_string(),
+        )
+        .unwrap();
+        assert_eq!(read_amp(&path).bluetooth_keep.len(), MAX_KEPT_DEVICES);
+        settings.bluetooth_keep.clear();
+        write_amp(&path, &settings).unwrap();
+        let raw: Value = serde_json::from_str(&fs::read_to_string(&path).unwrap()).unwrap();
+        assert!(raw.get("bluetooth_keep_connected").is_none());
+        assert_eq!(
+            bluetooth_address("aa:bb:cc:dd:ee:ff").as_deref(),
+            Some("AA:BB:CC:DD:EE:FF")
+        );
+    }
+
     #[test]
     fn this_programs_own_settings_round_trip() {
         let (_dir, path) = temp("amp");
@@ -1404,9 +1477,12 @@ mod tests {
             graphics: "high".into(),
             generated_covers: false,
             scroll_titles: false,
+            bluetooth_keep: vec!["AA:BB:CC:DD:EE:01".into()],
         };
         write_amp(&path, &settings).unwrap();
         let back = read_amp(&path);
+        assert_eq!(back.bluetooth_keep, ["AA:BB:CC:DD:EE:01"]);
+        assert!(AmpSettings::default().bluetooth_keep.is_empty());
         assert_eq!(back.window, Some([700.0, 900.0]));
         assert_eq!(back.loudness_target, -14.0);
         assert_eq!(back.crossfade, 4.5);

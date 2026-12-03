@@ -672,6 +672,57 @@ fn paused_a_while_the_output_is_let_go_and_comes_back_where_it_was() {
     );
 }
 
+/// Bluetooth's *Keep connected* holds the output open while paused -
+/// silence rendered, never let go - and only while held: let go of the
+/// hold, the stream goes after SUSPEND_AFTER as before; held while let go,
+/// it is opened again at once.
+#[test]
+fn a_held_output_stays_open_while_paused_and_only_while_held() {
+    let dir = folder("hold-output");
+    let a = dir.join("a.wav");
+    std::fs::write(&a, wav_of(RATE, &vec![0.25f32; RATE as usize * 2 * 2])).unwrap();
+    let engine = Engine::start_headless(|| {});
+    load(&engine, &a.to_string_lossy(), 1);
+    let mut output = Output::new();
+    output.play(&engine, 0.3, |_, _| {});
+    engine.send(Command::HoldOutput(true));
+    engine.send(Command::Pause);
+    let suspended = || engine.shared.suspended.load(Ordering::Relaxed);
+    // held: paused past the time, still open - and what it renders is silence
+    let end = Instant::now() + axross_amp::engine::SUSPEND_AFTER + Duration::from_secs(2);
+    let mut state = axross_amp::engine::RenderState::default();
+    let mut buf = vec![0.0f32; 480 * 2];
+    let mut quiet = 0usize;
+    while Instant::now() < end {
+        assert!(!suspended(), "let go while held");
+        engine.shared.render(&mut buf, 2, &mut state);
+        quiet += buf.iter().filter(|s| **s == 0.0).count();
+        std::thread::sleep(Duration::from_millis(20));
+    }
+    assert!(quiet > 0);
+    // (after the pause's fade: nothing but digital silence)
+    engine.shared.render(&mut buf, 2, &mut state);
+    assert!(buf.iter().all(|s| *s == 0.0), "not silent while paused");
+    // the hold let go: the stream goes as before
+    engine.send(Command::HoldOutput(false));
+    let end = Instant::now() + axross_amp::engine::SUSPEND_AFTER + Duration::from_secs(3);
+    while !suspended() && Instant::now() < end {
+        std::thread::sleep(Duration::from_millis(50));
+    }
+    assert!(suspended(), "not let go without the hold");
+    // held again while let go: open again at once
+    engine.send(Command::HoldOutput(true));
+    let end = Instant::now() + Duration::from_secs(3);
+    while suspended() && Instant::now() < end {
+        std::thread::sleep(Duration::from_millis(10));
+    }
+    assert!(!suspended(), "not opened again for the hold");
+    assert!(
+        !engine.shared.playing.load(Ordering::Relaxed),
+        "the hold plays nothing"
+    );
+}
+
 /// A 16-bit stereo WAV of `samples` (interleaved, -1..1).
 fn wav_of(rate: u32, samples: &[f32]) -> Vec<u8> {
     let data = samples.len() as u32 * 2;

@@ -134,6 +134,12 @@ pub enum Command {
     Crossfade(f32),
     /// A track chosen while another plays fades in over it (1 s).
     FadeOnSkip(bool),
+    /// Keep the output stream open while nothing plays (true) - silence
+    /// rendered, never let go after [`SUSPEND_AFTER`] - or let it go as
+    /// usual (false). Bluetooth's *Keep connected*: a speaker or headset
+    /// that hears a stream does not go idle, and the sound server does not
+    /// suspend its output (src/bluetooth_keep.rs).
+    HoldOutput(bool),
     Quit,
 }
 
@@ -3091,6 +3097,8 @@ struct Player {
     /// and whether it is let go.
     idle_since: Option<Instant>,
     suspended: bool,
+    /// The stream kept open while nothing plays ([`Command::HoldOutput`]).
+    hold: bool,
     chunk: Vec<f32>,
 }
 
@@ -3144,7 +3152,7 @@ impl Player {
     /// Nothing has played for [`SUSPEND_AFTER`]: the output stream let go
     /// (Play opens it again, [`Player::may_play`]).
     fn suspend_when_idle(&mut self) {
-        if self.shared.playing.load(Ordering::Relaxed) || !self.output_ok {
+        if self.shared.playing.load(Ordering::Relaxed) || !self.output_ok || self.hold {
             self.idle_since = None;
             return;
         }
@@ -3556,6 +3564,14 @@ impl Player {
             }
             Command::Crossfade(secs) => self.crossfade = secs.clamp(0.0, 12.0),
             Command::FadeOnSkip(on) => self.fade_on_skip = on,
+            Command::HoldOutput(on) => {
+                self.hold = on;
+                // (let go already: open again, to render the silence)
+                if on && self.suspended {
+                    let device = self.device.clone();
+                    self.reopen(device);
+                }
+            }
             Command::Output(device) => {
                 self.losses.clear();
                 self.reopen(device);
@@ -4127,6 +4143,7 @@ fn run(
         healthy_looked: Instant::now(),
         idle_since: None,
         suspended: false,
+        hold: false,
         chunk: Vec::with_capacity(16_384),
     };
     player.connect(None);
