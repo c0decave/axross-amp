@@ -4,6 +4,59 @@ axross-amp is axross's Media Player as a program of its own, in Rust. The
 versions before 0.14.0 were not published; they are listed so the history
 reads whole.
 
+## Unreleased (0.17.2)
+
+### Added
+- **Bluetooth: *Keep connected*** (a user's wish: a speaker that stays
+  connected, no reconnecting by hand, no idle - switchable). A paired
+  device's switch in the Bluetooth tab (Linux), off by default, kept in
+  `~/.config/axross/axross-amp.json` (`"bluetooth_keep_connected"`: the
+  addresses). While it is on:
+  - the device is connected when the player starts and when playback
+    starts, and again after a drop nobody here asked for - waiting 1 s,
+    2 s, 4 s ... at most 60 s between tries, each wait shortened by up to
+    a quarter at random, without limit; the waits start from 1 s again
+    once a link has held 30 s. BlueZ's signals drive it (Device1
+    `Connected` and `Disconnected` with its reason, the adapter's
+    `Powered`, devices added and removed, bluetoothd coming and going);
+    the only polling is one question to BlueZ a minute while a device is
+    kept, in case a signal was lost;
+  - it is let be - without a tug of war - after **Disconnect** in the
+    player (until it is connected again by anyone, Connect is pressed, the
+    switch is turned off and on, or the next start), after a **disconnect
+    by another program** (BlueZ's reason "Local" says so where BlueZ sends
+    one; without a reason, a disconnect while nothing plays is taken for
+    the user's, one while music plays for a drop - and a link of the
+    player's that goes down three times within seconds of being made,
+    unexplained, stops it too; Play takes such a stop back), while the
+    **adapter is off** or rfkill'd, the device is **removed or unpaired**,
+    **bluetoothd is not running** - resuming by itself when the adapter,
+    the device or BlueZ is back;
+  - **no idle**: while it is connected and the player's output is its own
+    or the default, the player keeps its output stream open while paused
+    or stopped - digital silence, about 47 callbacks a second at 48 kHz, instead of
+    letting the stream go after 5 s (0.17.1) - so the sound server does
+    not suspend the device's output and the device hears a stream. A
+    speaker's own sleep timer that judges the sound, not the link, cannot
+    be kept awake by silence (see the README);
+  - the tab shows where it stands: kept connected, reconnecting (attempt
+    n, the next in s seconds), or paused and why. The log says when that
+    changes, the address masked (`XX:XX:XX:XX:EE:01`).
+  Switched off, nothing of it runs: no thread wakes, no silent stream.
+  Never in the window's way: every D-Bus call on threads of their own, the
+  client started at once whether the system bus and BlueZ are there or not.
+  Tested: the decision alone with a clock of its own (src/bluetooth_keep.rs:
+  waits, resets, every stop and resume, late reasons, the tug of war);
+  against axross's fake BlueZ on a private bus (`tests/bluetooth_keep.rs`:
+  connected at the start, a drop, out of range and back, Disconnect here,
+  another program's disconnect, a tug of war, the adapter off and on, the
+  switch off, the device removed and unpaired, bluetoothd gone and back, no
+  bus and a bus that never answers); the window with a kept device and a bus
+  that never answers drawing within a time budget, and with the fake: the
+  output held while paused and let go once the switch is off
+  (`tests/bluetooth_keep_app.rs`); the engine's hold (`tests/engine.rs`). No
+  new crates (zbus as before).
+
 ## 0.17.1 - 2026-11-27
 
 Titles that move so all of them is read, a cover for every track, the

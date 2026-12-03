@@ -221,6 +221,8 @@ them) are on a page of their own: [Known limitations](LIMITATIONS.md).
   type a PIN) asks in a dialog; nothing is accepted without an answer. A double
   click on a device connects it (pairs it first where it is not paired yet). **Use
   as audio output** connects a speaker or headset and makes its output this player's.
+  **Keep connected** keeps a paired speaker or headset connected and awake:
+  [Bluetooth: Keep connected](#bluetooth-keep-connected).
 - **Graphics** (Options): the window is drawn through wgpu. Where there are two GPUs,
   *Auto* takes the integrated one on a machine with a battery - a player runs for
   hours on one - and the dedicated one on a machine without; *Power saving* and
@@ -316,6 +318,84 @@ leave a paused player paused, as MPRIS asks.
 ![The row of buttons](transport.png)
 
 The mouse wheel seeks over the position and sets the volume over its slider.
+
+### Bluetooth: Keep connected
+
+A speaker or headset that stays connected - no reconnecting by hand, no
+idle (Linux, through BlueZ; the Bluetooth tab). Select a paired device and
+tick **Keep connected**; it is off by default and kept per device, by its
+address, in `~/.config/axross/axross-amp.json`:
+
+```json
+{ "bluetooth_keep_connected": ["AA:BB:CC:DD:EE:01"] }
+```
+
+(the file may be edited while the player is not running; at most 32 devices).
+
+While it is on, the player
+
+- **connects it** when the player starts and when playback starts, if it is
+  not connected;
+- **connects it again after a drop** - out of range, the device switched off
+  and on, its own idle timer, the computer waking: tries after 1 s, 2 s, 4 s,
+  8 s ... at most 60 s apart (each wait shortened by up to a quarter at
+  random), for as long as the switch is on; once a link has held 30 s the
+  waits start from 1 s again. It follows BlueZ's signals (the device's
+  `Connected`, the adapter's `Powered`, devices added and removed, bluetoothd
+  starting and ending) and asks BlueZ itself once a minute, in case a signal
+  was lost;
+- **keeps it awake**: while it is connected and the player's output is the
+  device's own (*Use as audio output*) or the default output, the player's
+  output stream stays open when paused or stopped and plays digital
+  silence - instead of being let go after 5 s. A sound server
+  (PipeWire, PulseAudio) suspends an output only when no stream plays to it,
+  so the device's output is not suspended and the device keeps receiving
+  audio. (The sound server's own suspend setting is not changed: the player
+  drives it only through `pactl`, which has no per-device switch for it; a
+  stream playing makes it moot.) The cost is small - the output's callback
+  about 47 times a second at 48 kHz writing zeros - and none of it while the switch is
+  off. With the output set to another device the player says so in the tab:
+  no silent stream reaches the kept one then.
+
+It **lets the device be**, and does not fight anyone over it:
+
+| What happened | What the player does |
+|---|---|
+| **Disconnect** pressed in the player | nothing more, until it is connected again (by anyone), **Connect** is pressed here, the switch is turned off and on, or the player starts anew |
+| disconnected by another program (bluetoothctl, the desktop's settings) | where BlueZ sends a reason (its Device1 `Disconnected` signal, newer BlueZ): reason *Local* - this computer's doing - is respected; *Remote*, *Timeout*, *Suspend* and the rest are drops and reconnected. Without a reason (older BlueZ): a disconnect **while nothing plays** is taken for the user's and respected, one **while music plays** for a drop. **Play** takes such a stop back |
+| the same device disconnected again and again within seconds of each reconnect, without a reason | after three times the player stops trying (someone else wants it disconnected); Play or Connect resumes |
+| the adapter switched off, rfkill'd, unplugged | nothing; connected again when the adapter is back on |
+| the device removed (forgotten) or unpaired | nothing; connected again when it is back and paired. **Forget** in the player turns the switch off |
+| bluetoothd not running, no system bus | nothing; connected again when BlueZ is back |
+| the switch off | nothing at all - no thread wakes, no silent stream |
+
+The tab shows the state next to the switch and in the device's row: *kept
+connected*, *reconnecting: attempt 3 in 8 s*, or *keep connected paused*
+and why. The log (`~/.cache/axross-amp/axross-amp.log`) says when that
+changes, with the address masked (`XX:XX:XX:XX:EE:01`). Every D-Bus call
+runs on a thread of its own; a missing or hanging bus never holds up the
+window, also not at the start (the client starts at once when a device is
+kept). On macOS, Windows and Android there is no BlueZ and no switch: the
+system's own Bluetooth settings connect devices there.
+
+**What it cannot keep awake.** Many speakers and headsets switch themselves
+off by a timer of their own firmware, which the computer does not control.
+What that timer counts differs by maker and model, and the manual usually
+says which:
+
+| The speaker switches off after a while ... | With *Keep connected* |
+|---|---|
+| without a Bluetooth connection | stays on: the link is kept |
+| without an audio stream (A2DP suspended) | stays on: the silent stream keeps the stream running |
+| without *sound* - it measures the level, and silence is none (often "auto power off after 15/20/30 minutes without audio" in a manual) | switches off all the same; digital silence cannot keep it on. The maker's app often lets the timer be lengthened or turned off |
+| at a fixed time whatever happens | switches off |
+
+None of this has been measured on real speakers yet (the tests run against
+a fake BlueZ); which of their timers a given model has is for its manual to
+say. A speaker that switched itself off is connected again by the player as
+soon as it is switched on again (or comes back in range). A headset or
+speaker on battery runs down sooner with the switch on: that is why it is
+off by default.
 
 ## Updates
 
