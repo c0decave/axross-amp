@@ -8,16 +8,28 @@
 //!   again (by anyone), Connect is pressed here, the switch is turned off
 //!   and on, or the player starts anew;
 //! * **a disconnect by another program** (bluetoothctl, the desktop's
-//!   settings): where BlueZ says why a link went down (its Device1
+//!   settings): BlueZ 5.83 and newer say why a link went down (Device1's
 //!   `Disconnected` signal - "org.bluez.Reason.Local" is this computer's
-//!   own doing) that decides; where it does not (older BlueZ), a disconnect
-//!   while nothing plays counts as the user's, one while music plays as a
-//!   drop. Play takes such a stop back. A link of ours that goes down three
-//!   times within seconds of being made, unexplained, is someone else's
-//!   doing too: no tug of war;
+//!   own doing), and that decides. Older BlueZ says nothing: a disconnect
+//!   while music plays is a drop; one while nothing plays is tried again
+//!   once, after a long wait ([`Timing::idle_retry`]) - and if the link
+//!   that try made is disconnected again while nothing plays (within
+//!   [`Timing::idle_window`]), that was the user: stopped. Play takes such
+//!   a stop back;
+//! * **no tug of war**: a link this player made that goes down within
+//!   seconds, three times in a row, for any reason but a lost link
+//!   (Timeout) or the computer's sleep (Suspend) - the device's own power
+//!   button putting it in standby, a phone taking a speaker that serves one
+//!   host, another program - stops it;
+//! * **the pairing lost** (the device forgot this computer, a key rejected):
+//!   stopped until it is paired again or Connect is pressed; a device that
+//!   offers no profile this computer can use: stopped after five tries;
 //! * **the adapter off** (switched off, rfkill), **the device gone or
 //!   unpaired**, **BlueZ not running**: nothing is tried - and once the
-//!   adapter is on again (the device back, BlueZ back) it is connected again;
+//!   adapter is on again (the device back, BlueZ back) it is connected
+//!   again; a stop the user made (here or elsewhere) and a tug-of-war stop
+//!   outlast all that (but not a removal or unpairing: pairing it again is
+//!   the user's word);
 //! * **the switch off**: nothing at all.
 //!
 //! This module is the decision alone - no D-Bus, no threads, no clock of its
@@ -42,12 +54,18 @@ pub struct Timing {
     pub stable: Duration,
     pub settle: Duration,
     pub reason_window: Duration,
-    /// A link of ours that went down sooner than this after it was made,
-    /// unexplained, counts toward [`FIGHTS`].
+    /// A link of ours that went down sooner than this after it was made
+    /// (for any reason but Timeout and Suspend) counts toward [`FIGHTS`].
     pub fight_window: Duration,
     /// How often BlueZ itself is asked whether a kept device is connected,
     /// beside its signals (one lost on the bus): rarely.
     pub check_every: Duration,
+    /// BlueZ before 5.83, nothing playing, a link down without a reason:
+    /// the one try after this long.
+    pub idle_retry: Duration,
+    /// ... and the link that try made, down again within this long while
+    /// nothing plays (still no reason): the user's doing.
+    pub idle_window: Duration,
 }
 
 impl Default for Timing {
@@ -61,13 +79,18 @@ impl Default for Timing {
             reason_window: Duration::from_secs(2),
             fight_window: Duration::from_secs(15),
             check_every: Duration::from_secs(60),
+            idle_retry: Duration::from_secs(30),
+            idle_window: Duration::from_secs(300),
         }
     }
 }
 
-/// Unexplained quick drops of links this player made, in a row, before it
-/// stops: someone else is disconnecting the device.
+/// Quick drops of links this player made, in a row, before it stops:
+/// someone or something else wants the device disconnected.
 pub const FIGHTS: u32 = 3;
+
+/// Tries that BlueZ refuses for want of a profile, in a row, before it stops.
+pub const PROFILE_TRIES: u32 = 5;
 
 /// How long a Disconnect pressed here waits to be seen done (BlueZ's
 /// answer can take a while); a link that goes down later is judged anew.
@@ -90,11 +113,15 @@ pub fn backoff(timing: &Timing, level: u32, chance: f64) -> Duration {
 pub enum Why {
     /// Disconnect was pressed in this player.
     UserDisconnected,
-    /// Disconnected on this computer by another program (or, without a
-    /// reason from BlueZ, while nothing played).
+    /// Disconnected on this computer by another program (BlueZ said
+    /// "Local"; before BlueZ 5.83: disconnected again while nothing played).
     DisconnectedElsewhere,
-    /// Disconnected again and again right after being connected.
+    /// The links it made went down again and again right after being made.
     Fought,
+    /// The device refused the pairing's key (it forgot this computer).
+    PairingLost,
+    /// BlueZ found no profile this computer can use, try after try.
+    NoProfile,
     AdapterOff,
     /// BlueZ does not know the device (removed, never seen on this adapter).
     Removed,
@@ -106,11 +133,24 @@ pub enum Why {
 }
 
 impl Why {
-    /// Waits only for the user: Play, Connect, the switch.
+    /// Play takes it back (as Connect here does).
     pub fn by_user(self) -> bool {
         matches!(
             self,
-            Why::UserDisconnected | Why::DisconnectedElsewhere | Why::Fought
+            Why::DisconnectedElsewhere | Why::Fought | Why::NoProfile
+        )
+    }
+
+    /// Connect here takes it back.
+    fn by_connect(self) -> bool {
+        self.by_user() || matches!(self, Why::UserDisconnected | Why::PairingLost)
+    }
+
+    /// Outlasts the adapter going off and on, BlueZ going and coming.
+    fn sticky(self) -> bool {
+        matches!(
+            self,
+            Why::UserDisconnected | Why::DisconnectedElsewhere | Why::Fought | Why::PairingLost
         )
     }
 
@@ -121,7 +161,17 @@ impl Why {
             Why::DisconnectedElsewhere => {
                 "disconnected by another program - Play or Connect resumes"
             }
-            Why::Fought => "something else keeps disconnecting it - Play or Connect resumes",
+            Why::Fought => {
+                "it keeps being disconnected right after each reconnect (its power button, \
+                 another device, another program) - Play or Connect resumes"
+            }
+            Why::PairingLost => {
+                "the device refused this computer's key - pair it again (Forget, then Pair)"
+            }
+            Why::NoProfile => {
+                "no audio profile this computer can use (the sound server's Bluetooth \
+                 support?) - Play or Connect tries again"
+            }
             Why::AdapterOff => "the adapter is off - resumes when it is on",
             Why::Removed => "the device is gone - resumes when it is back",
             Why::NotPaired => "not paired - pair it first",
@@ -155,13 +205,16 @@ pub enum Phase {
     Stopped(Why),
 }
 
-/// Why BlueZ says a link went down (Device1's `Disconnected` signal).
+/// Why BlueZ says a link went down (Device1's `Disconnected` signal,
+/// BlueZ 5.83 and newer).
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Reason {
     /// This computer ended it: a program here (bluetoothctl, the desktop's
-    /// settings, this player), the adapter switched off.
+    /// settings, this player), the adapter switched off, a link with no
+    /// profile on it let go.
     Local,
-    /// The device ended it: switched off, its own sleep timer.
+    /// The device ended it: switched off or to standby, its own sleep
+    /// timer, another host taking it.
     Remote,
     /// The link was lost: out of range.
     Timeout,
@@ -183,6 +236,12 @@ impl Reason {
             _ => Reason::Unknown,
         }
     }
+
+    /// A drop for which the device or the link is to blame, not anyone's
+    /// will: never a tug of war.
+    fn innocent(self) -> bool {
+        matches!(self, Reason::Timeout | Reason::Suspend)
+    }
 }
 
 /// What BlueZ says of a kept device now (None: BlueZ does not know it).
@@ -198,8 +257,9 @@ pub struct Seen {
 /// What the keeper wants done.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub enum Do {
-    /// Connect the device of this address.
-    Connect(String),
+    /// Connect the device of this address; the try's number (its answer
+    /// is given back with it: [`Keeper::connect_answer`]).
+    Connect(String, u64),
 }
 
 /// One kept device.
@@ -208,16 +268,27 @@ struct Machine {
     phase: Phase,
     /// The waits' step: 0 after a link that held [`Timing::stable`].
     level: u32,
-    /// Unexplained quick drops of our links in a row.
+    /// Quick drops of our links in a row.
     fights: u32,
     /// Disconnect pressed here (when), not yet seen done - forgotten after
     /// [`USER_DISCONNECT_WINDOW`] (a Disconnect that failed).
     user_disconnecting: Option<Instant>,
+    /// A stop that outlasts the adapter and BlueZ ([`Why::sticky`]), and when.
+    held: Option<(Why, Instant)>,
     /// The latest reason BlueZ gave, and when.
     reason: Option<(Reason, Instant)>,
-    /// The last drop was judged without a reason (when): a reason that
-    /// comes within [`Timing::reason_window`] judges it again.
-    guessed: Option<Instant>,
+    /// The last drop was judged without a reason (when; whether it counted
+    /// toward the tug of war): a reason within [`Timing::reason_window`]
+    /// judges it again.
+    guessed: Option<(Instant, bool)>,
+    /// The one try after a reasonless drop while nothing played is waiting
+    /// or under way; the link it made (when).
+    idle_try: bool,
+    idle_made: Option<Instant>,
+    /// Tries refused for want of a profile, in a row.
+    profile_fails: u32,
+    /// The number of the latest Connect asked for.
+    serial: u64,
     /// The connection seen last (None: not yet seen).
     seen: Option<Option<Seen>>,
 }
@@ -229,10 +300,45 @@ impl Machine {
             level: 0,
             fights: 0,
             user_disconnecting: None,
+            held: None,
             reason: None,
             guessed: None,
+            idle_try: false,
+            idle_made: None,
+            profile_fails: 0,
+            serial: 0,
             seen: None,
         }
+    }
+
+    fn stop(&mut self, why: Why, now: Instant) {
+        self.phase = Phase::Stopped(why);
+        self.idle_try = false;
+        if why.sticky() {
+            self.held = Some((why, now));
+        }
+    }
+
+    /// Tried again after the wait of the next level (no longer the one
+    /// long-waited try of a guess: a try that failed goes on as any).
+    fn retry(&mut self, timing: &Timing, chance: f64, attempt: u32, now: Instant) {
+        self.idle_try = false;
+        let wait = backoff(timing, self.level, chance);
+        self.level = self.level.saturating_add(1);
+        self.phase = Phase::Waiting {
+            attempt,
+            at: now + wait,
+        };
+    }
+
+    /// Back to trying: no stop of the user's any more.
+    fn resume(&mut self, at: Instant) {
+        self.held = None;
+        self.fights = 0;
+        self.level = 0;
+        self.profile_fails = 0;
+        self.idle_try = false;
+        self.phase = Phase::Waiting { attempt: 1, at };
     }
 }
 
@@ -243,9 +349,12 @@ pub enum Status {
     Connecting {
         attempt: u32,
     },
+    /// `guess`: the one try after a reasonless drop while nothing played
+    /// (BlueZ before 5.83).
     Waiting {
         attempt: u32,
         at: Instant,
+        guess: bool,
     },
     Stopped(Why),
     /// Kept, not seen yet (BlueZ still being asked).
@@ -258,12 +367,18 @@ impl Status {
         match self {
             Status::Connected => "kept connected".into(),
             Status::Connecting { attempt } => format!("reconnecting (attempt {attempt})…"),
-            Status::Waiting { attempt, at } => {
+            Status::Waiting { attempt, at, guess } => {
                 let left = at.saturating_duration_since(now).as_secs_f64().ceil() as u64;
-                if left == 0 {
-                    format!("reconnecting (attempt {attempt})…")
+                let why = if *guess {
+                    " (disconnected while nothing played, and BlueZ did not say why: \
+                     tried once - disconnected again, it stays so)"
                 } else {
-                    format!("reconnecting: attempt {attempt} in {left} s")
+                    ""
+                };
+                if left == 0 {
+                    format!("reconnecting (attempt {attempt})…{why}")
+                } else {
+                    format!("reconnecting: attempt {attempt} in {left} s{why}")
                 }
             }
             Status::Stopped(why) => format!("keep connected paused: {}", why.text()),
@@ -281,6 +396,7 @@ pub struct Keeper {
     playing: bool,
     /// A small generator for the jitter (xorshift; seeded by the caller).
     rng: u64,
+    serials: u64,
 }
 
 /// An address as kept: upper case, six pairs of hex digits.
@@ -296,6 +412,34 @@ pub fn masked(address: &str) -> String {
     }
 }
 
+/// Whether the player's output stream is to be held open (silence while
+/// nothing plays) for a kept device: only where the sound server's sink the
+/// stream plays to is a connected kept device's own - the default sink when
+/// the player's output is the default (`output_choice` ""), the sink chosen
+/// otherwise, and that sink there (the engine falls back to the default
+/// output when the one chosen is not). Never the laptop's speakers or an
+/// HDMI output on its behalf. `sinks`: the sound server's sink names.
+pub fn holds(
+    connected: &[String],
+    output_choice: &str,
+    sinks: &[String],
+    default_sink: &str,
+) -> bool {
+    let its = |sink: &str, address: &str| {
+        crate::bluetooth::find_sink(&[(sink.to_owned(), String::new())], address, &[]).is_some()
+    };
+    connected.iter().any(|address| {
+        sinks.iter().any(|sink| {
+            its(sink, address)
+                && if output_choice.is_empty() {
+                    sink == default_sink
+                } else {
+                    output_choice.contains(sink.as_str())
+                }
+        })
+    })
+}
+
 impl Keeper {
     pub fn new(timing: Timing, seed: u64) -> Keeper {
         Keeper {
@@ -304,6 +448,7 @@ impl Keeper {
             bluez: false,
             playing: false,
             rng: seed | 1,
+            serials: 0,
         }
     }
 
@@ -331,6 +476,24 @@ impl Keeper {
         }
     }
 
+    /// A stop carried over from a client before this one ("Try again"):
+    /// the device starts as stopped so.
+    pub fn carry(&mut self, address: &str, why: Why, now: Instant) {
+        if let Some(m) = address_key(address).and_then(|a| self.machines.get_mut(&a))
+            && why.sticky()
+        {
+            m.stop(why, now);
+        }
+    }
+
+    /// The stops a client after this one is to carry over.
+    pub fn held(&self) -> Vec<(String, Why)> {
+        self.machines
+            .iter()
+            .filter_map(|(a, m)| m.held.map(|(why, _)| (a.clone(), why)))
+            .collect()
+    }
+
     pub fn kept(&self) -> impl Iterator<Item = &String> {
         self.machines.keys()
     }
@@ -349,19 +512,20 @@ impl Keeper {
     }
 
     /// Playback started: a device waiting is tried now, one stopped by a
-    /// disconnect elsewhere is taken back (not one disconnected here).
+    /// disconnect elsewhere (or the tug of war, or no profile) is taken
+    /// back - also while the adapter is off, for when it is on again (not
+    /// one disconnected here).
     fn play_started(&mut self, now: Instant) {
         for m in self.machines.values_mut() {
+            if m.held.is_some_and(|(why, _)| why.by_user()) {
+                m.held = None;
+            }
             match m.phase {
-                Phase::Waiting { attempt, .. } => m.phase = Phase::Waiting { attempt, at: now },
-                Phase::Stopped(Why::DisconnectedElsewhere | Why::Fought) => {
-                    m.fights = 0;
-                    m.level = 0;
-                    m.phase = Phase::Waiting {
-                        attempt: 1,
-                        at: now,
-                    };
+                Phase::Waiting { attempt, .. } => {
+                    m.idle_try = false;
+                    m.phase = Phase::Waiting { attempt, at: now }
                 }
+                Phase::Stopped(why) if why.by_user() => m.resume(now),
                 _ => {}
             }
         }
@@ -372,7 +536,7 @@ impl Keeper {
         if let Some(m) = address_key(address).and_then(|a| self.machines.get_mut(&a)) {
             m.user_disconnecting = Some(now);
             if !matches!(m.phase, Phase::Connected { .. } | Phase::Off) {
-                m.phase = Phase::Stopped(Why::UserDisconnected);
+                m.stop(Why::UserDisconnected, now);
             }
         }
     }
@@ -384,14 +548,11 @@ impl Keeper {
         if let Some(m) = address_key(address).and_then(|a| self.machines.get_mut(&a)) {
             m.user_disconnecting = None;
             m.fights = 0;
+            m.held = None;
             if let Phase::Stopped(why) = m.phase
-                && why.by_user()
+                && why.by_connect()
             {
-                m.level = 0;
-                m.phase = Phase::Waiting {
-                    attempt: 1,
-                    at: now + first,
-                };
+                m.resume(now + first);
             }
         }
     }
@@ -403,27 +564,45 @@ impl Keeper {
 
     /// BlueZ said why a link went down.
     pub fn reason(&mut self, address: &str, reason: Reason, now: Instant) {
-        let window = self.timing.reason_window;
+        let timing = self.timing;
+        let chance = self.chance();
         let Some(m) = address_key(address).and_then(|a| self.machines.get_mut(&a)) else {
             return;
         };
         m.reason = Some((reason, now));
         // (it came after the link was seen down, judged without it: judged again)
-        let Some(at) = m.guessed else { return };
-        if now.saturating_duration_since(at) > window {
+        let Some((at, fought)) = m.guessed else {
+            return;
+        };
+        if now.saturating_duration_since(at) > timing.reason_window {
             return;
         }
         m.guessed = None;
+        if fought && reason.innocent() {
+            m.fights = m.fights.saturating_sub(1);
+        }
         match (reason, m.phase) {
+            (Reason::Authentication, Phase::Waiting { .. } | Phase::Stopped(_)) => {
+                m.stop(Why::PairingLost, now)
+            }
             (Reason::Local, Phase::Waiting { .. }) => {
-                m.phase = Phase::Stopped(Why::DisconnectedElsewhere);
+                m.stop(Why::DisconnectedElsewhere, now);
             }
             (Reason::Local, _) => {}
-            (_, Phase::Stopped(Why::DisconnectedElsewhere | Why::Fought)) => {
-                m.phase = Phase::Waiting {
-                    attempt: 1,
-                    at: now,
-                };
+            // a guess was wrong: a drop after all (a tug-of-war stop only for a
+            // lost link or sleep - a quick Remote drop is one too)
+            (_, Phase::Stopped(Why::DisconnectedElsewhere)) => {
+                m.held = None;
+                m.retry(&timing, chance, 1, now);
+            }
+            (r, Phase::Stopped(Why::Fought)) if r.innocent() => {
+                m.held = None;
+                m.retry(&timing, chance, 1, now);
+            }
+            // the one long-waited try was a guess: with the reason, as any drop
+            (_, Phase::Waiting { attempt, .. }) if m.idle_try => {
+                m.idle_try = false;
+                m.retry(&timing, chance, attempt, now);
             }
             _ => {}
         }
@@ -462,20 +641,24 @@ impl Keeper {
             }
         };
         if let Some(why) = blocked {
-            // (a stop the user made outlasts the adapter, BlueZ, a removal:
-            // it is taken back by the user alone)
-            let keep_user = matches!(m.phase, Phase::Stopped(w) if w == Why::UserDisconnected)
-                || m.user_disconnecting.is_some();
-            m.phase = Phase::Stopped(
-                if keep_user && why != Why::Removed && why != Why::NotPaired {
-                    Why::UserDisconnected
-                } else {
-                    why
-                },
-            );
-            if keep_user {
-                m.user_disconnecting = None;
+            if m.user_disconnecting.take().is_some() {
+                m.held = Some((Why::UserDisconnected, now));
             }
+            match why {
+                // (pairing it again is the user's word: no stop of before holds)
+                Why::Removed | Why::NotPaired => m.held = None,
+                // a "Local" disconnect just before the adapter or BlueZ went
+                // was the adapter's own (BlueZ takes the links down first)
+                _ => {
+                    if let Some((Why::DisconnectedElsewhere, at)) = m.held
+                        && now.saturating_duration_since(at) <= timing.reason_window
+                    {
+                        m.held = None;
+                    }
+                }
+            }
+            m.phase = Phase::Stopped(why);
+            m.idle_try = false;
             m.guessed = None;
             return;
         }
@@ -486,7 +669,12 @@ impl Keeper {
             // pressed while connected waits for the link to go down)
             if !matches!(m.phase, Phase::Connected { .. }) {
                 m.user_disconnecting = None;
+                m.held = None;
+                m.profile_fails = 0;
                 let ours = matches!(m.phase, Phase::Connecting { .. });
+                if std::mem::take(&mut m.idle_try) && ours {
+                    m.idle_made = Some(now);
+                }
                 m.phase = Phase::Connected { since: now, ours };
             }
             return;
@@ -496,7 +684,7 @@ impl Keeper {
             Phase::Connected { since, ours } if was_connected || before.is_none() => {
                 // the link went down
                 if m.user_disconnecting.take().is_some() {
-                    m.phase = Phase::Stopped(Why::UserDisconnected);
+                    m.stop(Why::UserDisconnected, now);
                     return;
                 }
                 let reason = m
@@ -504,66 +692,91 @@ impl Keeper {
                     .filter(|(_, at)| now.saturating_duration_since(*at) <= timing.reason_window)
                     .map(|(r, _)| r);
                 m.reason = None;
-                let drop = match reason {
-                    Some(Reason::Local) => false,
-                    Some(_) => true,
-                    None => {
-                        m.guessed = Some(now);
-                        playing
-                    }
-                };
-                if !drop {
-                    m.phase = Phase::Stopped(Why::DisconnectedElsewhere);
-                    return;
-                }
                 let held = now.saturating_duration_since(since);
                 if held >= timing.stable {
                     m.level = 0;
                     m.fights = 0;
                 }
-                if reason.is_none() && ours && held < timing.fight_window {
-                    m.fights += 1;
-                    if m.fights >= FIGHTS {
-                        m.phase = Phase::Stopped(Why::Fought);
-                        return;
+                let idle_made = m.idle_made.take();
+                match reason {
+                    Some(Reason::Authentication) => m.stop(Why::PairingLost, now),
+                    // our own try whose link this computer let go at once (no
+                    // profile came up on it): a failed try, nobody's will
+                    Some(Reason::Local) if ours && held < timing.settle => {
+                        m.retry(&timing, chance, 2, now)
+                    }
+                    Some(Reason::Local) => m.stop(Why::DisconnectedElsewhere, now),
+                    // BlueZ before 5.83, nothing playing: one try after a long
+                    // wait - unless the link that very try made went so
+                    None if !playing => {
+                        m.guessed = Some((now, false));
+                        if idle_made.is_some_and(|at| {
+                            now.saturating_duration_since(at) < timing.idle_window
+                        }) {
+                            m.stop(Why::DisconnectedElsewhere, now);
+                        } else {
+                            m.idle_try = true;
+                            m.phase = Phase::Waiting {
+                                attempt: 1,
+                                at: now + timing.idle_retry,
+                            };
+                        }
+                    }
+                    _ => {
+                        // a quick drop of a link of ours, for any reason but a
+                        // lost link or the computer's sleep: the tug of war
+                        let fought = ours
+                            && held < timing.fight_window
+                            && !reason.is_some_and(Reason::innocent);
+                        if reason.is_none() {
+                            m.guessed = Some((now, fought));
+                        }
+                        if fought {
+                            m.fights += 1;
+                            if m.fights >= FIGHTS {
+                                return m.stop(Why::Fought, now);
+                            }
+                        }
+                        m.retry(&timing, chance, 1, now);
                     }
                 }
-                let wait = backoff(&timing, m.level, chance);
-                m.level = m.level.saturating_add(1);
-                m.phase = Phase::Waiting {
-                    attempt: 1,
-                    at: now + wait,
-                };
             }
             // a link reported as made, then not there after all: a drop
-            Phase::Connected { .. } => {
-                m.phase = Phase::Waiting {
-                    attempt: 1,
-                    at: now + backoff(&timing, m.level, chance),
-                };
-                m.level = m.level.saturating_add(1);
-            }
-            // first seen (the start, the switch turned on), or back after the
-            // adapter, the device or BlueZ was away: connected now
+            Phase::Connected { .. } => m.retry(&timing, chance, 1, now),
+            // first seen (the start, the switch turned on, a client made
+            // anew), or back after the adapter, the device or BlueZ was
+            // away: connected now - unless a stop of the user's holds
             Phase::Off
             | Phase::Stopped(
                 Why::AdapterOff | Why::Removed | Why::NotPaired | Why::Blocked | Why::NoBluez,
-            ) => {
-                m.level = 0;
-                m.fights = 0;
-                m.phase = Phase::Waiting {
-                    attempt: 1,
-                    at: now,
-                };
-            }
-            // a Connect under way, a try waiting, a stop the user made: as they are
+            ) => match m.held {
+                Some((why, _)) => m.phase = Phase::Stopped(why),
+                None => m.resume(now),
+            },
+            // a Connect under way, a try waiting, a stop: as they are
             Phase::Connecting { .. } | Phase::Waiting { .. } | Phase::Stopped(_) => {}
         }
     }
 
-    /// BlueZ answered our Connect of `address`: `Ok` (or "already
-    /// connected"), else the error's D-Bus name.
+    /// BlueZ answered our Connect of `address` (whichever try it was):
+    /// `Ok`, else the error ("name: message").
     pub fn connect_done(&mut self, address: &str, result: Result<(), String>, now: Instant) {
+        let serial = address_key(address)
+            .and_then(|a| self.machines.get(&a))
+            .map(|m| m.serial)
+            .unwrap_or(0);
+        self.connect_answer(address, serial, result, now);
+    }
+
+    /// BlueZ answered try `serial` of `address`; an answer to a try before
+    /// the latest changes nothing.
+    pub fn connect_answer(
+        &mut self,
+        address: &str,
+        serial: u64,
+        result: Result<(), String>,
+        now: Instant,
+    ) {
         let timing = self.timing;
         let chance = self.chance();
         let Some(m) = address_key(address).and_then(|a| self.machines.get_mut(&a)) else {
@@ -572,11 +785,15 @@ impl Keeper {
         let Phase::Connecting { attempt, .. } = m.phase else {
             return; // (stopped meanwhile: the answer changes nothing)
         };
-        let ok = match &result {
-            Ok(()) => true,
-            Err(name) => name.ends_with("AlreadyConnected"),
+        if serial != m.serial {
+            return;
+        }
+        let error = match result {
+            Ok(()) => String::new(),
+            Err(e) if e.contains("AlreadyConnected") => String::new(),
+            Err(e) => e,
         };
-        if ok {
+        if error.is_empty() {
             if matches!(m.seen, Some(Some(s)) if s.connected) {
                 m.phase = Phase::Connected {
                     since: now,
@@ -590,16 +807,28 @@ impl Keeper {
             }
             return;
         }
-        Self::failed(m, &timing, chance, attempt, now);
-    }
-
-    fn failed(m: &mut Machine, timing: &Timing, chance: f64, attempt: u32, now: Instant) {
-        let wait = backoff(timing, m.level, chance);
-        m.level = m.level.saturating_add(1);
-        m.phase = Phase::Waiting {
-            attempt: attempt.saturating_add(1),
-            at: now + wait,
-        };
+        let low = error.to_lowercase();
+        if [
+            "authenticationfailed",
+            "authenticationrejected",
+            "key-missing",
+            "keymissing",
+        ]
+        .iter()
+        .any(|k| low.contains(k))
+        {
+            return m.stop(Why::PairingLost, now);
+        }
+        if ["profile-unavailable", "error.notsupported"]
+            .iter()
+            .any(|k| low.contains(k))
+        {
+            m.profile_fails += 1;
+            if m.profile_fails >= PROFILE_TRIES {
+                return m.stop(Why::NoProfile, now);
+            }
+        }
+        m.retry(&timing, chance, attempt.saturating_add(1), now);
     }
 
     /// The time passed to `now`: the tries that are due (each marked as
@@ -626,11 +855,13 @@ impl Keeper {
                             at: now + timing.first,
                         };
                     } else {
+                        self.serials += 1;
+                        m.serial = self.serials;
                         m.phase = Phase::Connecting {
                             attempt,
                             answered: None,
                         };
-                        todo.push(Do::Connect(key.clone()));
+                        todo.push(Do::Connect(key.clone(), m.serial));
                     }
                 }
                 Phase::Connecting {
@@ -638,7 +869,7 @@ impl Keeper {
                     answered: Some(at),
                 } if now.saturating_duration_since(at) >= timing.settle => {
                     // BlueZ said yes and no link came
-                    Self::failed(m, &timing, chance, attempt, now);
+                    m.retry(&timing, chance, attempt.saturating_add(1), now);
                 }
                 _ => {}
             }
@@ -681,7 +912,11 @@ impl Keeper {
                     Phase::Off => Status::Pending,
                     Phase::Connected { .. } => Status::Connected,
                     Phase::Connecting { attempt, .. } => Status::Connecting { attempt },
-                    Phase::Waiting { attempt, at } => Status::Waiting { attempt, at },
+                    Phase::Waiting { attempt, at } => Status::Waiting {
+                        attempt,
+                        at,
+                        guess: m.idle_try,
+                    },
                     Phase::Stopped(why) => Status::Stopped(why),
                 };
                 (a.clone(), status)
@@ -689,7 +924,7 @@ impl Keeper {
             .collect()
     }
 
-    /// The kept devices connected now (their output is kept open).
+    /// The kept devices connected now (their output may be held open).
     pub fn connected(&self) -> Vec<String> {
         self.machines
             .iter()
@@ -741,6 +976,11 @@ mod tests {
         Duration::from_secs_f64(s)
     }
 
+    /// The addresses a tick asks to connect.
+    fn addrs(todo: Vec<Do>) -> Vec<String> {
+        todo.into_iter().map(|Do::Connect(a, _)| a).collect()
+    }
+
     #[test]
     fn the_waits_double_up_to_a_minute_and_the_jitter_only_shortens() {
         let t = Timing::default();
@@ -781,7 +1021,7 @@ mod tests {
         k.set_bluez(true);
         assert_eq!(k.statuses()[A], Status::Pending);
         k.observe(A, seen(false), t0);
-        assert_eq!(k.tick(t0, |_| false), vec![Do::Connect(A.into())]);
+        assert_eq!(addrs(k.tick(t0, |_| false)), [A]);
         assert!(matches!(k.phase(A), Phase::Connecting { attempt: 1, .. }));
         // (nothing twice while it runs)
         assert!(k.tick(t0 + secs(10.0), |_| false).is_empty());
@@ -813,11 +1053,7 @@ mod tests {
         let mut now = t1 + secs(1.0);
         let mut waits = Vec::new();
         for attempt in 1..=12u32 {
-            assert_eq!(
-                k.tick(now, |_| false),
-                vec![Do::Connect(A.into())],
-                "{attempt}"
-            );
+            assert_eq!(addrs(k.tick(now, |_| false)), [A], "{attempt}");
             k.connect_done(A, Err("org.bluez.Error.Failed".into()), now);
             let Phase::Waiting { attempt: next, at } = k.phase(A) else {
                 panic!("{:?}", k.phase(A))
@@ -955,16 +1191,86 @@ mod tests {
         assert_eq!(k.tick(t0 + secs(102.0), |_| false).len(), 1);
     }
 
+    /// BlueZ before 5.83 gives no reason. While music plays a drop is a
+    /// drop; while nothing plays it is tried once after a long wait (review
+    /// M-3) - and the link that try made, disconnected again while nothing
+    /// plays, was the user's doing. A reason arriving late judges again.
     #[test]
-    fn without_a_reason_a_disconnect_while_paused_is_the_users_while_playing_a_drop() {
+    fn without_a_reason_a_drop_while_paused_is_tried_once_while_playing_as_any() {
         let t0 = Instant::now();
+        let idle = timing().idle_retry;
+        // paused: one try after the long wait, said as a guess
         let mut k = connected_at(t0);
-        // paused
-        k.observe(A, seen(false), t0 + secs(40.0));
+        let t1 = t0 + secs(600.0);
+        k.observe(A, seen(false), t1);
+        assert_eq!(
+            k.phase(A),
+            Phase::Waiting {
+                attempt: 1,
+                at: t1 + idle
+            }
+        );
+        assert!(matches!(
+            k.statuses()[A],
+            Status::Waiting { guess: true, .. }
+        ));
+        assert!(k.statuses()[A].text(t1).contains("BlueZ did not say why"));
+        assert!(k.tick(t1 + idle - secs(1.0), |_| false).is_empty());
+        assert_eq!(addrs(k.tick(t1 + idle, |_| false)), [A]);
+        k.connect_done(A, Ok(()), t1 + idle + secs(1.0));
+        k.observe(A, seen(true), t1 + idle + secs(1.0));
+        // disconnected again while nothing plays (the user, in GNOME): stopped
+        let t2 = t1 + idle + secs(120.0);
+        k.observe(A, seen(false), t2);
         assert_eq!(k.phase(A), Phase::Stopped(Why::DisconnectedElsewhere));
-        // the reason arrives late: Remote - a drop after all
-        k.reason(A, Reason::Remote, t0 + secs(40.5));
-        assert!(matches!(k.phase(A), Phase::Waiting { attempt: 1, .. }));
+        assert!(k.tick(t2 + secs(3600.0), |_| false).is_empty());
+        // Play takes it back
+        k.set_playing(true, t2 + secs(4000.0));
+        assert!(matches!(k.phase(A), Phase::Waiting { .. }));
+        // the try fails (out of range, switched off): the usual waits, no limit
+        let mut k = connected_at(t0);
+        k.observe(A, seen(false), t1);
+        k.tick(t1 + idle, |_| false);
+        k.connect_done(
+            A,
+            Err("org.bluez.Error.Failed: page-timeout".into()),
+            t1 + idle,
+        );
+        assert!(matches!(k.phase(A), Phase::Waiting { attempt: 2, .. }));
+        assert!(!matches!(
+            k.statuses()[A],
+            Status::Waiting { guess: true, .. }
+        ));
+        // a link that held past the window and goes again: one more try, not a stop
+        let mut k = connected_at(t0);
+        k.observe(A, seen(false), t1);
+        k.tick(t1 + idle, |_| false);
+        k.observe(A, seen(true), t1 + idle);
+        let late = t1 + idle + timing().idle_window + secs(1.0);
+        k.observe(A, seen(false), late);
+        assert_eq!(
+            k.phase(A),
+            Phase::Waiting {
+                attempt: 1,
+                at: late + idle
+            }
+        );
+        // the reason arrives late: Remote - a drop, tried after the usual wait
+        let mut k = connected_at(t0);
+        k.observe(A, seen(false), t1);
+        k.reason(A, Reason::Remote, t1 + secs(0.5));
+        assert_eq!(
+            k.phase(A),
+            Phase::Waiting {
+                attempt: 1,
+                at: t1 + secs(1.5)
+            }
+        );
+        // late Local: the user's
+        let mut k = connected_at(t0);
+        k.observe(A, seen(false), t1);
+        k.reason(A, Reason::Local, t1 + secs(0.5));
+        assert_eq!(k.phase(A), Phase::Stopped(Why::DisconnectedElsewhere));
         // playing: a drop; a late Local makes it the user's
         let mut k = connected_at(t0);
         k.set_playing(true, t0);
@@ -1039,10 +1345,7 @@ mod tests {
         k.set_playing(true, t0 + secs(501.0));
         assert_eq!(k.phase(A), Phase::Stopped(Why::AdapterOff), "Play does not");
         k.observe(A, seen(false), t0 + secs(600.0));
-        assert_eq!(
-            k.tick(t0 + secs(600.0), |_| false),
-            vec![Do::Connect(A.into())]
-        );
+        assert_eq!(addrs(k.tick(t0 + secs(600.0), |_| false)), [A]);
         // a Connect under way when the adapter goes: its answer changes nothing
         k.observe(A, off(), t0 + secs(601.0));
         k.connect_done(A, Err("org.bluez.Error.NotReady".into()), t0 + secs(602.0));
@@ -1149,5 +1452,329 @@ mod tests {
         k.tick(t0, |_| false);
         k.connect_done(A, Err("org.bluez.Error.AlreadyConnected".into()), t0);
         assert!(matches!(k.phase(A), Phase::Connecting { .. }));
+    }
+
+    // -- the review of bt-keep-connected (2026-12-03): its repros, as they
+    // -- now hold
+
+    /// M-1: a speaker whose power button puts it in standby (it wakes on a
+    /// page), or one that serves one host and is taken by the phone: BlueZ
+    /// 5.83+ says "Remote" each time our link goes down seconds after we
+    /// made it. The tug-of-war guard stops it, as for unexplained drops.
+    #[test]
+    fn review_m1_quick_remote_drops_of_our_links_are_a_tug_of_war_too() {
+        let t0 = Instant::now();
+        let mut k = connected_at(t0);
+        let mut now = t0 + secs(100.0);
+        let mut reconnects = 0;
+        for _ in 0..10 {
+            k.reason(A, Reason::Remote, now);
+            k.observe(A, seen(false), now);
+            let Phase::Waiting { at, .. } = k.phase(A) else {
+                break;
+            };
+            assert_eq!(k.tick(at, |_| false).len(), 1);
+            reconnects += 1;
+            k.connect_done(A, Ok(()), at);
+            k.observe(A, seen(true), at);
+            now = at + secs(3.0); // the speaker's power button again
+        }
+        assert_eq!(k.phase(A), Phase::Stopped(Why::Fought), "{reconnects}");
+        assert_eq!(reconnects, FIGHTS, "the speaker woken {reconnects} times");
+        // Unknown counts too; Timeout and Suspend (a lost link, sleep) never
+        for (reason, fights) in [
+            (Reason::Unknown, true),
+            (Reason::Timeout, false),
+            (Reason::Suspend, false),
+        ] {
+            let mut k = connected_at(t0);
+            let mut now = t0 + secs(100.0);
+            for _ in 0..10 {
+                k.reason(A, reason, now);
+                k.observe(A, seen(false), now);
+                let Phase::Waiting { at, .. } = k.phase(A) else {
+                    break;
+                };
+                k.tick(at, |_| false);
+                k.connect_done(A, Ok(()), at);
+                k.observe(A, seen(true), at);
+                now = at + secs(3.0);
+            }
+            assert_eq!(
+                k.phase(A) == Phase::Stopped(Why::Fought),
+                fights,
+                "{reason:?}: {:?}",
+                k.phase(A)
+            );
+        }
+        // a late Timeout takes back the fight a reasonless guess counted
+        let mut k = connected_at(t0);
+        k.set_playing(true, t0);
+        let mut now = t0 + secs(100.0);
+        k.observe(A, seen(false), now);
+        for _ in 0..6 {
+            let Phase::Waiting { at, .. } = k.phase(A) else {
+                panic!("{:?}", k.phase(A))
+            };
+            k.tick(at, |_| false);
+            k.connect_done(A, Ok(()), at);
+            k.observe(A, seen(true), at);
+            now = at + secs(2.0);
+            k.observe(A, seen(false), now);
+            k.reason(A, Reason::Timeout, now + secs(0.1));
+        }
+        assert!(
+            matches!(k.phase(A), Phase::Waiting { .. }),
+            "{:?}",
+            k.phase(A)
+        );
+    }
+
+    /// M-3: the review's repro - BlueZ before 5.83, the kept speaker out of
+    /// range or switched off by its own timer while nothing plays: tried.
+    #[test]
+    fn review_m3_older_bluez_a_drop_while_paused_is_tried_again() {
+        let t0 = Instant::now();
+        let mut k = connected_at(t0);
+        k.observe(A, seen(false), t0 + secs(600.0));
+        assert!(
+            matches!(k.phase(A), Phase::Waiting { .. }),
+            "{:?}",
+            k.phase(A)
+        );
+    }
+
+    /// L-1: disconnected in GNOME (Local): respected - also after the adapter
+    /// went off and on ten minutes later (suspend, rfkill); and a tug-of-war
+    /// stop after bluetoothd restarted. A Local disconnect the adapter's own
+    /// power-off brought (within the reason window) is no such stop.
+    #[test]
+    fn review_l1_stops_of_the_users_outlast_adapter_and_bluez_cycles() {
+        let t0 = Instant::now();
+        let mut k = connected_at(t0);
+        k.reason(A, Reason::Local, t0 + secs(60.0));
+        k.observe(A, seen(false), t0 + secs(60.0));
+        assert_eq!(k.phase(A), Phase::Stopped(Why::DisconnectedElsewhere));
+        k.observe(A, off(), t0 + secs(600.0));
+        assert_eq!(k.phase(A), Phase::Stopped(Why::AdapterOff));
+        k.observe(A, seen(false), t0 + secs(605.0));
+        assert!(
+            k.tick(t0 + secs(605.0), |_| false).is_empty(),
+            "{:?}",
+            k.phase(A)
+        );
+        assert_eq!(k.phase(A), Phase::Stopped(Why::DisconnectedElsewhere));
+        // Play takes it back - also while the adapter is off
+        k.observe(A, off(), t0 + secs(700.0));
+        k.set_playing(true, t0 + secs(701.0));
+        k.observe(A, seen(false), t0 + secs(702.0));
+        assert_eq!(addrs(k.tick(t0 + secs(702.0), |_| false)), [A]);
+        // the tug of war, then bluetoothd restarting
+        let mut k = connected_at(t0);
+        k.set_playing(true, t0);
+        let mut now = t0 + secs(100.0);
+        k.observe(A, seen(false), now);
+        for _ in 0..FIGHTS {
+            let Phase::Waiting { at, .. } = k.phase(A) else {
+                break;
+            };
+            k.tick(at, |_| false);
+            k.connect_done(A, Ok(()), at);
+            k.observe(A, seen(true), at);
+            now = at + secs(2.0);
+            k.observe(A, seen(false), now);
+        }
+        assert_eq!(k.phase(A), Phase::Stopped(Why::Fought));
+        k.set_bluez(false);
+        k.observe(A, None, now + secs(10.0));
+        k.set_bluez(true);
+        k.observe(A, seen(false), now + secs(12.0));
+        assert!(
+            k.tick(now + secs(12.0), |_| false).is_empty(),
+            "{:?}",
+            k.phase(A)
+        );
+        // a removal ends such a stop (pairing again is the user's word)
+        k.observe(A, None, now + secs(20.0));
+        k.observe(A, seen(false), now + secs(30.0));
+        assert_eq!(addrs(k.tick(now + secs(30.0), |_| false)), [A]);
+    }
+
+    /// L-2: our Connect brings the link up, no profile comes on it and the
+    /// host lets the link go (Local) seconds later: a failed try, tried
+    /// again - not "disconnected by another program".
+    #[test]
+    fn review_l2_our_failed_connect_torn_down_locally_is_a_failed_try() {
+        let t0 = Instant::now();
+        let mut k = Keeper::new(timing(), 7);
+        k.set_kept(&[A.into()]);
+        k.set_bluez(true);
+        k.observe(A, seen(false), t0);
+        assert_eq!(k.tick(t0, |_| false).len(), 1);
+        k.observe(A, seen(true), t0 + secs(0.5));
+        k.reason(A, Reason::Local, t0 + secs(2.5));
+        k.observe(A, seen(false), t0 + secs(2.5));
+        k.connect_done(A, Err("org.bluez.Error.Failed".into()), t0 + secs(2.6));
+        assert!(
+            matches!(k.phase(A), Phase::Waiting { .. }),
+            "{:?}",
+            k.phase(A)
+        );
+        // (one that held past the settle time and goes Local: the user's)
+        let Phase::Waiting { at, .. } = k.phase(A) else {
+            panic!()
+        };
+        k.tick(at, |_| false);
+        k.observe(A, seen(true), at);
+        k.reason(A, Reason::Local, at + secs(20.0));
+        k.observe(A, seen(false), at + secs(20.0));
+        assert_eq!(k.phase(A), Phase::Stopped(Why::DisconnectedElsewhere));
+    }
+
+    /// L-7: a device that refuses this computer's key is not paged every
+    /// minute for ever: stopped, "pair it again"; a device without a usable
+    /// profile after five tries; the Authentication reason likewise.
+    #[test]
+    fn review_l7_hopeless_errors_stop_the_tries() {
+        let t0 = Instant::now();
+        let start = || {
+            let mut k = Keeper::new(timing(), 7);
+            k.set_kept(&[A.into()]);
+            k.set_bluez(true);
+            k.observe(A, seen(false), t0);
+            k
+        };
+        for error in [
+            "org.bluez.Error.AuthenticationFailed: Authentication Failed",
+            "org.bluez.Error.Failed: br-connection-key-missing",
+            "org.bluez.Error.AuthenticationRejected",
+        ] {
+            let mut k = start();
+            k.tick(t0, |_| false);
+            k.connect_done(A, Err(error.into()), t0);
+            assert_eq!(k.phase(A), Phase::Stopped(Why::PairingLost), "{error}");
+            assert!(k.tick(t0 + secs(3600.0), |_| false).is_empty());
+            // it outlasts the adapter; Connect here, or pairing again, ends it
+            k.observe(A, off(), t0 + secs(1.0));
+            k.observe(A, seen(false), t0 + secs(2.0));
+            assert_eq!(k.phase(A), Phase::Stopped(Why::PairingLost));
+            k.set_playing(true, t0 + secs(3.0));
+            assert_eq!(k.phase(A), Phase::Stopped(Why::PairingLost), "not Play");
+            k.user_connect(A, t0 + secs(4.0));
+            assert!(matches!(k.phase(A), Phase::Waiting { .. }));
+        }
+        let mut k = start();
+        let mut now = t0;
+        for i in 0..PROFILE_TRIES {
+            let Phase::Waiting { at, .. } = k.phase(A) else {
+                panic!("{i}: {:?}", k.phase(A))
+            };
+            now = at.max(now);
+            assert_eq!(k.tick(now, |_| false).len(), 1);
+            k.connect_done(
+                A,
+                Err("org.bluez.Error.Failed: br-connection-profile-unavailable".into()),
+                now,
+            );
+        }
+        assert_eq!(k.phase(A), Phase::Stopped(Why::NoProfile));
+        k.set_playing(true, now + secs(1.0));
+        assert!(
+            matches!(k.phase(A), Phase::Waiting { .. }),
+            "Play tries again"
+        );
+        // a drop that BlueZ says was an authentication failure
+        let mut k = connected_at(t0);
+        k.reason(A, Reason::Authentication, t0 + secs(50.0));
+        k.observe(A, seen(false), t0 + secs(50.0));
+        assert_eq!(k.phase(A), Phase::Stopped(Why::PairingLost));
+    }
+
+    /// L-6: a client made anew ("Try again") carries the stops over.
+    #[test]
+    fn review_l6_stops_are_carried_to_a_new_keeper() {
+        let t0 = Instant::now();
+        let mut k = connected_at(t0);
+        k.user_disconnect(A, t0 + secs(1.0));
+        k.observe(A, seen(false), t0 + secs(2.0));
+        assert_eq!(k.held(), [(A.to_owned(), Why::UserDisconnected)]);
+        let mut fresh = Keeper::new(timing(), 9);
+        fresh.set_kept(&[A.into()]);
+        fresh.set_bluez(true);
+        for (a, why) in k.held() {
+            fresh.carry(&a, why, t0 + secs(3.0));
+        }
+        fresh.observe(A, seen(false), t0 + secs(3.0));
+        assert!(fresh.tick(t0 + secs(100.0), |_| false).is_empty());
+        assert_eq!(fresh.phase(A), Phase::Stopped(Why::UserDisconnected));
+        // (what is no stop of the user's is not carried)
+        fresh.carry(A, Why::AdapterOff, t0);
+        assert_eq!(fresh.held(), [(A.to_owned(), Why::UserDisconnected)]);
+    }
+
+    /// I-3: the answer to a try before the latest changes nothing.
+    #[test]
+    fn review_i3_a_late_answer_to_an_old_try_is_ignored() {
+        let t0 = Instant::now();
+        let mut k = Keeper::new(timing(), 7);
+        k.set_kept(&[A.into()]);
+        k.set_bluez(true);
+        k.observe(A, seen(false), t0);
+        let Do::Connect(_, first) = k.tick(t0, |_| false).remove(0);
+        k.user_disconnect(A, t0 + secs(0.1));
+        k.user_connect(A, t0 + secs(0.2));
+        let Do::Connect(_, second) = k.tick(t0 + secs(5.0), |_| false).remove(0);
+        assert_ne!(first, second);
+        k.connect_answer(
+            A,
+            first,
+            Err("org.bluez.Error.Failed".into()),
+            t0 + secs(5.1),
+        );
+        assert!(
+            matches!(k.phase(A), Phase::Connecting { .. }),
+            "{:?}",
+            k.phase(A)
+        );
+        k.connect_answer(
+            A,
+            second,
+            Err("org.bluez.Error.Failed".into()),
+            t0 + secs(5.2),
+        );
+        assert!(matches!(k.phase(A), Phase::Waiting { .. }));
+    }
+
+    /// M-2: the output is held open only where the sink it plays to is the
+    /// kept device's own - never the laptop's speakers or HDMI because a
+    /// kept device happens to be connected.
+    #[test]
+    fn review_m2_the_output_is_held_only_on_the_kept_devices_own_sink() {
+        let bt = "bluez_output.AA_BB_CC_DD_EE_01.1".to_owned();
+        let builtin = "alsa_output.pci-0000_00_1f.3.analog-stereo".to_owned();
+        let hdmi = "alsa_output.pci-0000_01_00.1.hdmi-stereo".to_owned();
+        let sinks = vec![builtin.clone(), hdmi.clone(), bt.clone()];
+        let kept = vec![A.to_owned()];
+        // the default output: held only where the default sink is the device's
+        assert!(holds(&kept, "", &sinks, &bt));
+        assert!(!holds(&kept, "", &sinks, &builtin));
+        assert!(!holds(&kept, "", &sinks, &hdmi));
+        // the sink not there (yet): not held, whatever the default says
+        assert!(!holds(&kept, "", std::slice::from_ref(&builtin), &bt));
+        // chosen outright: the device's sink, there
+        let chosen = format!("pulseaudio:{bt}");
+        assert!(holds(&kept, &chosen, &sinks, &builtin));
+        assert!(!holds(
+            &kept,
+            &chosen,
+            std::slice::from_ref(&builtin),
+            &builtin
+        ));
+        assert!(!holds(&kept, &format!("pulseaudio:{hdmi}"), &sinks, &bt));
+        // (PulseAudio's names too; nothing kept connected: nothing held)
+        let pa = "bluez_sink.aa_bb_cc_dd_ee_01.a2dp_sink".to_owned();
+        assert!(holds(&kept, "", std::slice::from_ref(&pa), &pa));
+        assert!(!holds(&[], "", &sinks, &bt));
+        assert!(!holds(&["11:22:33:44:55:66".into()], "", &sinks, &bt));
     }
 }

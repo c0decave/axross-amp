@@ -117,24 +117,93 @@ fn a_kept_device_never_holds_up_the_window_and_holds_the_output_only_while_kept(
     let speaker = speaker.as_str().unwrap().to_owned();
     // SAFETY: as above
     unsafe { std::env::set_var("AXROSS_AMP_BLUEZ_BUS", &bus.address) };
+    let suspended =
+        |h: &harness_type::H| h.state().engine().shared.suspended.load(Ordering::Relaxed);
+    let connected = |bus: &mut bluez::Bus| {
+        bus.command("objects", json!({}))[&speaker]["org.bluez.Device1"]["Connected"]
+            .as_bool()
+            .unwrap()
+    };
+
+    // -- no sound server to ask which output the device is: nothing held on
+    // a guess (review M-2), and the tab says why
+    let dir = folder("keep-app-nopactl");
+    keep_in_config(&dir);
+    // SAFETY: as above
+    unsafe { std::env::set_var("AXROSS_AMP_PACTL", dir.join("no-pactl")) };
+    let mut h = harness(&dir, vec![]);
+    assert!(
+        until(&mut h, 15.0, |app| app
+            .bluetooth_page()
+            .hold_note
+            .as_deref()
+            .is_some_and(|n| n.contains("cannot be asked"))),
+        "no word why nothing is held"
+    );
+    assert!(connected(&mut bus));
+    assert!(!h.state().keep_holding(), "held on a guess");
+    drop(h);
+
+    // -- axross's fake pactl: the default sink the laptop's, then the speaker's
+    let sound = folder("keep-app-pactl");
+    let Some((state, _log)) = install_pactl(&sound) else {
+        eprintln!("AMP_FAKE_PACTL missing: the rest skipped");
+        return;
+    };
+    let pactl = sound.join("bin/pactl");
+    // SAFETY: as above
+    unsafe {
+        std::env::set_var("AXROSS_AMP_PACTL", &pactl);
+        std::env::set_var("FAKE_PACTL_STATE", &state);
+    }
     let dir = folder("keep-app-fake");
     keep_in_config(&dir);
     let mut h = harness(&dir, vec![]);
+    // the default output is the laptop's: the kept speaker connected, the
+    // laptop's output not kept awake for it - let go as ever
+    assert!(
+        until(&mut h, 15.0, |app| app
+            .bluetooth_page()
+            .hold_note
+            .as_deref()
+            .is_some_and(|n| n.contains("alsa_output"))),
+        "no word that the default output is another"
+    );
+    assert!(connected(&mut bus));
+    let end = Instant::now() + axross_amp::engine::SUSPEND_AFTER + Duration::from_secs(4);
+    while !suspended(&h) && Instant::now() < end {
+        assert!(!h.state().keep_holding(), "the laptop's output held");
+        settle(&mut h, 1);
+        std::thread::sleep(Duration::from_millis(50));
+    }
+    assert!(
+        suspended(&h),
+        "the laptop's output kept open for the speaker"
+    );
+    // the speaker made the default output: held (opened again), paused past
+    // the time it is let go otherwise
+    let set = std::process::Command::new(&pactl)
+        .args(["set-default-sink", "bluez_output.AA_BB_CC_DD_EE_01.1"])
+        .status()
+        .unwrap();
+    assert!(set.success());
     assert!(
         until(&mut h, 15.0, |app| app.keep_holding()),
-        "not connected and held"
+        "not held on the speaker's own output"
     );
-    let connected = bus.command("objects", json!({}))[&speaker]["org.bluez.Device1"]["Connected"]
-        .as_bool()
-        .unwrap();
-    assert!(connected);
-    // nothing plays: held past the time the output is let go otherwise
-    let suspended =
-        |h: &harness_type::H| h.state().engine().shared.suspended.load(Ordering::Relaxed);
+    assert!(h.state().bluetooth_page().hold_note.is_none());
+    assert!(until(&mut h, 5.0, |app| !app
+        .engine()
+        .shared
+        .suspended
+        .load(Ordering::Relaxed)));
     let end = Instant::now() + axross_amp::engine::SUSPEND_AFTER + Duration::from_secs(2);
     while Instant::now() < end {
         settle(&mut h, 1);
-        assert!(!suspended(&h), "let go while a kept device is connected");
+        assert!(
+            !suspended(&h),
+            "let go while the kept speaker is the output"
+        );
         std::thread::sleep(Duration::from_millis(50));
     }
     // the switch off in the tab: not held, let go as before, written
@@ -159,11 +228,26 @@ fn a_kept_device_never_holds_up_the_window_and_holds_the_output_only_while_kept(
     });
     assert!(written, "the switch off not written");
     // (the device itself is left as it is: connected)
-    assert!(
-        bus.command("objects", json!({}))[&speaker]["org.bluez.Device1"]["Connected"]
-            .as_bool()
-            .unwrap()
+    assert!(connected(&mut bus));
+}
+
+/// axross's fake pactl in `dir` (AMP_FAKE_PACTL; AMP_PYTHON with it): the
+/// state file and the log, or None without it.
+fn install_pactl(dir: &std::path::Path) -> Option<(std::path::PathBuf, std::path::PathBuf)> {
+    let script = std::path::PathBuf::from(std::env::var_os("AMP_FAKE_PACTL")?);
+    let python = std::env::var("AMP_PYTHON").unwrap_or_else(|_| "python3".into());
+    let code = format!(
+        "import sys; sys.path.insert(0, {:?}); import fake_pactl; from pathlib import Path; \
+         fake_pactl.install(Path({:?}))",
+        script.parent().unwrap(),
+        dir
     );
+    let status = std::process::Command::new(&python)
+        .args(["-c", &code])
+        .status()
+        .ok()?;
+    assert!(status.success());
+    Some((dir.join("pactl-state.json"), dir.join("pactl-calls.jsonl")))
 }
 
 mod harness_type {

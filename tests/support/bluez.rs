@@ -1,5 +1,7 @@
 //! A private D-Bus with axross's fake BlueZ (`tests/fake_bluez.py` of
-//! axross, named by AMP_FAKE_BLUEZ; AMP_PYTHON: a Python with jeepney).
+//! axross, named by AMP_FAKE_BLUEZ; AMP_PYTHON: a Python with jeepney),
+//! run through `fake_bluez_ext.py` beside this file: the fake as it is, and
+//! BlueZ 5.83's Device1 `Disconnected` signal on top (op "disconnected").
 #![allow(dead_code)]
 
 use serde_json::{Value, json};
@@ -56,8 +58,12 @@ impl Bus {
     }
 
     pub fn start_fake(&mut self) {
+        let ext = std::path::Path::new(env!("CARGO_MANIFEST_DIR"))
+            .join("tests/support/fake_bluez_ext.py");
         let mut fake = Command::new(&self.python)
-            .arg(&self.script)
+            .arg("-I")
+            .arg(&ext)
+            .env("AMP_FAKE_BLUEZ", &self.script)
             .env("DBUS_SESSION_BUS_ADDRESS", &self.address)
             .stdout(Stdio::piped())
             .stderr(Stdio::inherit())

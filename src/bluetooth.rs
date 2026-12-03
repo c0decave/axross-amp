@@ -746,9 +746,39 @@ struct Inner {
     /// kept devices connected now.
     keep: BTreeMap<String, keep::Status>,
     keep_connected: Vec<String>,
+    /// The stops a client made anew is to carry over ("Try again").
+    keep_held: Vec<(String, keep::Why)>,
+    /// Counts every change BlueZ's signals (or a load) made to `objects`:
+    /// the slow check applies an answer only where nothing changed since it
+    /// asked (a newer signal wins over an older answer).
+    model_version: u64,
     changes: u64,
     serial: u64,
     shut: bool,
+}
+
+impl Inner {
+    fn new() -> Inner {
+        Inner {
+            status: Status::Starting,
+            owner: String::new(),
+            objects: BTreeMap::new(),
+            busy: BTreeMap::new(),
+            scans: BTreeMap::new(),
+            requests: Vec::new(),
+            finished: VecDeque::new(),
+            pair_sent: BTreeSet::new(),
+            pair_canceled: BTreeSet::new(),
+            agent_registered: false,
+            keep: BTreeMap::new(),
+            keep_connected: Vec::new(),
+            keep_held: Vec::new(),
+            model_version: 0,
+            changes: 0,
+            serial: 0,
+            shut: false,
+        }
+    }
 }
 
 struct Shared {
@@ -842,7 +872,8 @@ impl Shared {
             })
     }
 
-    /// A call whose error is kept as D-Bus names it (the keeper judges by it).
+    /// A call whose error is kept as D-Bus says it - "name: message" (the
+    /// keeper judges by it).
     fn call_named<B>(
         &self,
         path: &str,
@@ -859,11 +890,16 @@ impl Shared {
             .ok_or_else(|| "org.freedesktop.DBus.Error.Disconnected".to_owned())?;
         conn.call_method(Some(SERVICE), path, Some(iface), method, body)
             .map_err(|e| {
-                let (name, _) = dbus_error(&e);
-                if name.is_empty() {
+                let (name, message) = dbus_error(&e);
+                let name = if name.is_empty() {
                     "org.bluez.Error.Failed".to_owned()
                 } else {
                     name
+                };
+                if message.is_empty() {
+                    name
+                } else {
+                    format!("{name}: {message}")
                 }
             })
     }
@@ -905,10 +941,13 @@ fn dbus_error(e: &zbus::Error) -> (String, String) {
 }
 
 static AGENTS: AtomicU64 = AtomicU64::new(1);
+/// Numbers the clients (the window tells a client made anew by it).
+static CLIENTS: AtomicU64 = AtomicU64::new(1);
 
 pub struct Bluetooth {
     shared: Arc<Shared>,
     quit: crossbeam_channel::Sender<Work>,
+    id: u64,
 }
 
 enum Work {
@@ -927,8 +966,9 @@ enum KeepMsg {
     UserDisconnect(String),
     /// Device1's `Disconnected` (the address, the reason).
     Reason(String, keep::Reason),
-    /// A Connect of the keeper's answered: the address, Ok or the error's name.
-    Done(String, Result<(), String>),
+    /// A Connect of the keeper's answered: the address, the try's number,
+    /// Ok or the error ("name: message").
+    Done(String, u64, Result<(), String>),
     Quit,
 }
 
@@ -941,6 +981,9 @@ pub struct Options {
     pub keep: Vec<String>,
     /// The keeper's waits (tests make them short).
     pub timing: keep::Timing,
+    /// Stops carried over from the client before ("Try again": a device
+    /// disconnected here stays so).
+    pub held: Vec<(String, keep::Why)>,
 }
 
 impl Bluetooth {
@@ -954,23 +997,7 @@ impl Bluetooth {
     pub fn start_with(options: Options, wake: impl Fn() + Send + Sync + 'static) -> Bluetooth {
         let (keep_tx, keep_rx) = crossbeam_channel::unbounded::<KeepMsg>();
         let shared = Arc::new(Shared {
-            inner: Mutex::new(Inner {
-                status: Status::Starting,
-                owner: String::new(),
-                objects: BTreeMap::new(),
-                busy: BTreeMap::new(),
-                scans: BTreeMap::new(),
-                requests: Vec::new(),
-                finished: VecDeque::new(),
-                pair_sent: BTreeSet::new(),
-                pair_canceled: BTreeSet::new(),
-                agent_registered: false,
-                keep: BTreeMap::new(),
-                keep_connected: Vec::new(),
-                changes: 0,
-                serial: 0,
-                shut: false,
-            }),
+            inner: Mutex::new(Inner::new()),
             conn: OnceLock::new(),
             wake: Box::new(wake),
             agent_path: format!(
@@ -997,12 +1024,20 @@ impl Bluetooth {
                 .duration_since(std::time::UNIX_EPOCH)
                 .map(|d| d.as_nanos() as u64)
                 .unwrap_or(0);
-        let keeper = keep::Keeper::new(options.timing, seed);
+        let mut keeper = keep::Keeper::new(options.timing, seed);
+        keeper.set_kept(&options.keep);
+        for (address, why) in &options.held {
+            keeper.carry(address, *why, Instant::now());
+        }
         thread::Builder::new()
             .name("amp-bluetooth-keep".into())
             .spawn(move || keeper_thread(s, keep_rx, keeper))
             .expect("the keeper's thread starts");
-        let client = Bluetooth { shared, quit: tx };
+        let client = Bluetooth {
+            shared,
+            quit: tx,
+            id: CLIENTS.fetch_add(1, Ordering::Relaxed),
+        };
         if !options.keep.is_empty() {
             client.set_kept(options.keep);
         }
@@ -1043,6 +1078,21 @@ impl Bluetooth {
             .shared
             .keep_tx
             .send(KeepMsg::UserConnect(address.to_owned()));
+    }
+
+    /// This client's number (one made anew has another).
+    pub fn id(&self) -> u64 {
+        self.id
+    }
+
+    /// The stops a client made anew is to carry over (Options::held).
+    pub fn keep_held(&self) -> Vec<(String, keep::Why)> {
+        self.shared
+            .inner
+            .lock()
+            .unwrap_or_else(|p| p.into_inner())
+            .keep_held
+            .clone()
     }
 
     /// The kept devices connected now (their addresses).
@@ -1601,6 +1651,7 @@ fn load(shared: &Arc<Shared>, conn: &Connection, owner: String) {
         .and_then(|m| m.body().deserialize::<Managed>());
     shared.with(|inner| match answer {
         Ok(objects) => {
+            inner.model_version += 1;
             inner.objects = objects
                 .iter()
                 .map(|(path, ifaces)| (path.as_str().to_owned(), keep(ifaces)))
@@ -1623,6 +1674,7 @@ fn service_gone(shared: &Arc<Shared>) {
     let tokens = shared.with(|inner| {
         inner.owner.clear();
         inner.objects.clear();
+        inner.model_version += 1;
         inner.scans.clear();
         inner.agent_registered = false;
         inner.status = Status::NotRunning;
@@ -1691,6 +1743,7 @@ fn handle(shared: &Arc<Shared>, conn: &Connection, msg: &Message) {
                                     .entry(object.as_str().to_owned())
                                     .or_default()
                                     .extend(kept);
+                                inner.model_version += 1;
                                 update_status(inner);
                             });
                         }
@@ -1702,6 +1755,7 @@ fn handle(shared: &Arc<Shared>, conn: &Connection, msg: &Message) {
                     {
                         let object = object.as_str().to_owned();
                         shared.with(|inner| {
+                            inner.model_version += 1;
                             if let Some(ifaces) = inner.objects.get_mut(&object) {
                                 for name in &gone {
                                     ifaces.remove(name);
@@ -1750,6 +1804,7 @@ fn handle(shared: &Arc<Shared>, conn: &Connection, msg: &Message) {
                             else {
                                 return false;
                             };
+                            inner.model_version += 1;
                             p.extend(props(&changed));
                             for name in &invalidated {
                                 p.remove(name);
@@ -1955,7 +2010,9 @@ fn seen_of(inner: &Inner, address: &str) -> (Option<String>, Option<keep::Seen>)
                 },
             )
         })
-        .max_by_key(|(_, s)| (s.powered, s.connected));
+        // (the paired one first: an unpaired twin a scan found on a second
+        // adapter is no stop - review L-3)
+        .max_by_key(|(_, s)| (s.paired, s.powered, s.connected));
     match found {
         Some((path, seen)) => (Some(path), Some(seen)),
         None if !inner.objects.values().any(|i| i.contains_key(ADAPTER)) => (
@@ -2018,12 +2075,16 @@ fn keeper_thread(
             Some(KeepMsg::Kept(list)) => {
                 keeper.set_kept(&list);
                 said.retain(|a, _| list.contains(a));
+                // (a device no longer kept is no longer asked about - review L-4)
+                paths.retain(|a, _| list.contains(a));
             }
             Some(KeepMsg::Playing(on)) => keeper.set_playing(on, now),
             Some(KeepMsg::UserConnect(a)) => keeper.user_connect(&a, now),
             Some(KeepMsg::UserDisconnect(a)) => keeper.user_disconnect(&a, now),
             Some(KeepMsg::Reason(a, r)) => keeper.reason(&a, r, now),
-            Some(KeepMsg::Done(a, result)) => keeper.connect_done(&a, result, now),
+            Some(KeepMsg::Done(a, serial, result)) => {
+                keeper.connect_answer(&a, serial, result, now)
+            }
         }
         // (the changes told so far are taken: the next one is told anew)
         shared.keep_told.store(false, Ordering::Release);
@@ -2055,12 +2116,13 @@ fn keeper_thread(
             }
         }
         let todo = keeper.tick(now, |a| paths.get(a).is_some_and(|p| busy.contains_key(p)));
-        for keep::Do::Connect(address) in todo {
+        for keep::Do::Connect(address, serial) in todo {
             match paths.get(&address) {
-                Some(path) => keep_connect(&shared, path.clone(), address),
+                Some(path) => keep_connect(&shared, path.clone(), address, serial),
                 None => {
                     let _ = shared.keep_tx.send(KeepMsg::Done(
                         address,
+                        serial,
                         Err("org.bluez.Error.DoesNotExist".into()),
                     ));
                 }
@@ -2085,6 +2147,7 @@ fn keeper_thread(
         // address masked)
         let statuses = keeper.statuses();
         let connected = keeper.connected();
+        let held = keeper.held();
         for (address, status) in &statuses {
             let word = status_word(status);
             if said.get(address) != Some(&word) {
@@ -2097,6 +2160,7 @@ fn keeper_thread(
         }
         let changed = {
             let mut inner = shared.inner.lock().unwrap_or_else(|p| p.into_inner());
+            inner.keep_held = held;
             let changed = inner.keep != statuses || inner.keep_connected != connected;
             if changed {
                 inner.keep = statuses;
@@ -2114,7 +2178,7 @@ fn keeper_thread(
 /// A Connect of the keeper's, on a thread of its own: the device marked
 /// busy meanwhile (the window shows it, the user's own operations wait),
 /// the answer to the keeper.
-fn keep_connect(shared: &Arc<Shared>, path: String, address: String) {
+fn keep_connect(shared: &Arc<Shared>, path: String, address: String, serial: u64) {
     let free = {
         let mut inner = shared.inner.lock().unwrap_or_else(|p| p.into_inner());
         let free = !inner.shut && !inner.busy.contains_key(&path);
@@ -2127,6 +2191,7 @@ fn keep_connect(shared: &Arc<Shared>, path: String, address: String) {
     if !free {
         let _ = shared.keep_tx.send(KeepMsg::Done(
             address,
+            serial,
             Err("org.bluez.Error.InProgress".into()),
         ));
         return;
@@ -2143,13 +2208,15 @@ fn keep_connect(shared: &Arc<Shared>, path: String, address: String) {
                     inner.busy.remove(&p);
                 }
             });
-            let _ = s.keep_tx.send(KeepMsg::Done(a, result));
+            let _ = s.keep_tx.send(KeepMsg::Done(a, serial, result));
         });
     if spawned.is_err() {
         shared.with(|inner| inner.busy.remove(&path));
-        let _ = shared
-            .keep_tx
-            .send(KeepMsg::Done(address, Err("org.bluez.Error.Failed".into())));
+        let _ = shared.keep_tx.send(KeepMsg::Done(
+            address,
+            serial,
+            Err("org.bluez.Error.Failed".into()),
+        ));
     }
 }
 
@@ -2160,6 +2227,32 @@ fn variant_prop(answer: &Message) -> Option<Prop> {
         .deserialize::<OwnedValue>()
         .ok()
         .map(|v| prop(&v))
+}
+
+/// The slow check's answer `truth` for `object`'s `iface`.`name`, asked
+/// when the model was at version `asked`: taken only where it differs and
+/// nothing changed the model since (a signal that came meanwhile is newer
+/// than the answer - review L-5). Whether it changed the model.
+fn apply_checked(
+    inner: &mut Inner,
+    asked: u64,
+    object: &str,
+    iface: &str,
+    name: &str,
+    truth: Prop,
+) -> bool {
+    if inner.model_version != asked {
+        return false;
+    }
+    let Some(p) = inner.objects.get_mut(object).and_then(|i| i.get_mut(iface)) else {
+        return false;
+    };
+    if p.get(name) == Some(&truth) {
+        return false;
+    }
+    p.insert(name.to_owned(), truth);
+    inner.model_version += 1;
+    true
 }
 
 /// The slow check: whether BlueZ itself says what the model says of each
@@ -2182,22 +2275,14 @@ fn keep_check(shared: &Arc<Shared>, paths: &[String]) {
             if object.is_empty() {
                 continue;
             }
+            let asked = shared.with_inner(|inner| inner.model_version);
             let Ok(answer) = shared.call_named(object, PROPERTIES, "Get", &(iface, name)) else {
                 continue;
             };
             let Some(truth) = variant_prop(&answer) else {
                 continue;
             };
-            shared.with_if(|inner| {
-                let Some(p) = inner.objects.get_mut(object).and_then(|i| i.get_mut(iface)) else {
-                    return false;
-                };
-                if p.get(name) == Some(&truth) {
-                    return false;
-                }
-                p.insert(name.to_owned(), truth);
-                true
-            });
+            shared.with_if(|inner| apply_checked(inner, asked, object, iface, name, truth));
         }
     }
 }
@@ -2230,6 +2315,52 @@ mod tests {
             .build(&())
             .unwrap();
         assert_eq!(variant_prop(&not_a_variant), None);
+    }
+
+    /// The slow check's answer is taken only where nothing changed the model
+    /// since it asked: a signal that came meanwhile is newer (review L-5).
+    #[test]
+    fn an_older_answer_never_overwrites_a_newer_signal() {
+        let mut inner = Inner::new();
+        let dev = "/org/bluez/hci0/dev_AA_BB_CC_DD_EE_01";
+        let mut props = Props::new();
+        props.insert("Connected".into(), Prop::Bool(true));
+        inner
+            .objects
+            .insert(dev.into(), Ifaces::from([(DEVICE.to_owned(), props)]));
+        let asked = inner.model_version;
+        // a signal came between the question and the answer
+        inner.model_version += 1;
+        assert!(!apply_checked(
+            &mut inner,
+            asked,
+            dev,
+            DEVICE,
+            "Connected",
+            Prop::Bool(false)
+        ));
+        assert_eq!(inner.objects[dev][DEVICE]["Connected"], Prop::Bool(true));
+        // nothing came: BlueZ's word is taken
+        let asked = inner.model_version;
+        assert!(apply_checked(
+            &mut inner,
+            asked,
+            dev,
+            DEVICE,
+            "Connected",
+            Prop::Bool(false)
+        ));
+        assert_eq!(inner.objects[dev][DEVICE]["Connected"], Prop::Bool(false));
+        // the same as the model: no change
+        let asked = inner.model_version;
+        assert!(!apply_checked(
+            &mut inner,
+            asked,
+            dev,
+            DEVICE,
+            "Connected",
+            Prop::Bool(false)
+        ));
     }
 
     #[test]

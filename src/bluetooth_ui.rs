@@ -52,6 +52,12 @@ pub struct BluetoothPage {
     pub kept: Vec<String>,
     changed: Vec<PlayerChange>,
     pub output_choice: String,
+    /// Why no silent stream is held for a connected kept device (the
+    /// window's: the sink it plays to is another's, no sound server to
+    /// ask); None where one is, or none is connected.
+    pub hold_note: Option<String>,
+    /// The stops of the client before, for the one made anew ("Try again").
+    carried: Vec<(String, keep::Why)>,
 }
 
 /// What the search for a device's output found: (id, name) or why not.
@@ -198,10 +204,12 @@ impl BluetoothPage {
     /// device is kept.
     pub fn start_client(&mut self, wake: impl Fn() + Send + Sync + 'static) -> &Bluetooth {
         let kept = self.kept.clone();
+        let held = std::mem::take(&mut self.carried);
         self.client.get_or_insert_with(|| {
             Bluetooth::start_with(
                 Options {
                     keep: kept,
+                    held,
                     ..Options::default()
                 },
                 wake,
@@ -368,7 +376,9 @@ pub fn show(
         ui.ctx().request_repaint_after(Duration::from_secs(1));
     }
     if std::mem::take(&mut page.retry) {
-        drop(client); // (the next frame connects anew)
+        // (the next frame connects anew - a device disconnected here stays so)
+        page.carried = client.keep_held();
+        drop(client);
     } else {
         page.client = Some(client);
     }
@@ -877,11 +887,13 @@ fn actions(
     // *Keep connected*: a paired device's switch, its status, and where the
     // player's output is another device's, that the silent stream does not
     // reach this one
-    if d.paired || page.is_kept(&d.address) {
+    if offers_keep(d, page.is_kept(&d.address)) {
         let mut on = page.is_kept(&d.address);
+        // (at most MAX_KEPT_DEVICES kept: the settings keep no more)
+        let room = on || page.kept.len() < crate::state::MAX_KEPT_DEVICES;
         ui.horizontal_wrapped(|ui| {
             if ui
-                .checkbox(&mut on, "Keep connected")
+                .add_enabled(room, egui::Checkbox::new(&mut on, "Keep connected"))
                 .on_hover_text(
                     "Stay connected: connected when the player starts and when it plays, \
                      connected again after a drop (waiting longer between tries, up to a \
@@ -907,24 +919,23 @@ fn actions(
         });
         if on
             && d.connected
-            && !page.output_choice.is_empty()
-            && crate::bluetooth::find_sink(
-                &[(page.output_choice.clone(), String::new())],
-                &d.address,
-                &[],
-            )
-            .is_none()
+            && let Some(note) = &page.hold_note
         {
             ui.label(
-                RichText::new(
-                    "The player plays on another output: no silent stream keeps this device \
-                     from going idle. \"Use as audio output\" (or the default output) does.",
-                )
-                .small()
-                .color(crate::theme::current().muted),
+                RichText::new(note)
+                    .small()
+                    .color(crate::theme::current().muted),
             );
         }
     }
+}
+
+/// Whether `d` is offered *Keep connected*: a paired device that takes
+/// sound (A2DP, headset, hands-free - a keyboard or a phone kept connected
+/// would be no speaker, and a phone would route its calls here); one kept
+/// already always (to turn it off).
+fn offers_keep(d: &Device, kept: bool) -> bool {
+    kept || (d.paired && d.is_audio_output())
 }
 
 /// *Keep connected*'s status of `d` (None: not kept).
@@ -1078,6 +1089,35 @@ mod tests {
             uuids: Vec::new(),
             battery: None,
         }
+    }
+
+    /// The switch is for paired speakers and headsets (review L-8): not a
+    /// keyboard, not a phone, not an unpaired device - and a kept one can
+    /// always be turned off.
+    #[test]
+    fn keep_connected_is_offered_for_paired_audio_devices() {
+        let headset = device(true, false);
+        assert!(offers_keep(&headset, false));
+        assert!(!offers_keep(&device(false, false), false));
+        let keyboard = Device {
+            icon: "input-keyboard".into(),
+            class: 0x000540,
+            ..device(true, false)
+        };
+        assert!(!offers_keep(&keyboard, false));
+        assert!(offers_keep(&keyboard, true));
+        let phone = Device {
+            icon: "phone".into(),
+            class: 0x5a020c,
+            ..device(true, false)
+        };
+        assert!(!offers_keep(&phone, false));
+        let by_uuid = Device {
+            icon: String::new(),
+            uuids: vec!["0000110b-0000-1000-8000-00805f9b34fb".into()],
+            ..keyboard.clone()
+        };
+        assert!(offers_keep(&by_uuid, false));
     }
 
     /// The row said "Double-click to connect." while the device was busy

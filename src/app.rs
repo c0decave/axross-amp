@@ -426,6 +426,18 @@ pub struct App {
     keep_told_playing: bool,
     #[cfg(target_os = "linux")]
     keep_holding: bool,
+    /// The client the keeper's playing flag was told to (one made anew is
+    /// told again - review L-6).
+    #[cfg(target_os = "linux")]
+    keep_client: u64,
+    /// The sound server, followed (`pactl subscribe`) only while a kept
+    /// device is connected: whether the sink the player plays to is that
+    /// device's (review M-2) - its stamp when last read, the sinks' names,
+    /// the default sink, or why it cannot be asked.
+    #[cfg(target_os = "linux")]
+    keep_mixer: Option<crate::mixer::Mixer>,
+    #[cfg(target_os = "linux")]
+    keep_sound: Option<KeepSound>,
     /// The output device chosen for the player ("" the default).
     output_choice: String,
     gate: KeyGate,
@@ -470,6 +482,15 @@ pub struct App {
     fullscreen: bool,
     label_for: &'static str,
     label_until: f64,
+}
+
+/// The sound server as *Keep connected* last read it: the mixer's stamp
+/// when read, its sinks' names, its default sink.
+#[cfg(target_os = "linux")]
+struct KeepSound {
+    stamp: (u64, crate::mixer::Status),
+    sinks: Vec<String>,
+    default_sink: String,
 }
 
 /// The sleep timer: the music pauses at a time (fading out over its last
@@ -991,6 +1012,12 @@ impl App {
             keep_told_playing: false,
             #[cfg(target_os = "linux")]
             keep_holding: false,
+            #[cfg(target_os = "linux")]
+            keep_client: 0,
+            #[cfg(target_os = "linux")]
+            keep_mixer: None,
+            #[cfg(target_os = "linux")]
+            keep_sound: None,
             output_choice: output,
             gate: KeyGate::default(),
             wheel: 0.0,
@@ -1158,11 +1185,19 @@ impl App {
     #[cfg(target_os = "linux")]
     fn bluetooth_keep(&mut self) {
         let Some(client) = self.bluetooth_page.client.as_ref() else {
+            self.keep_mixer = None;
+            self.keep_sound = None;
+            self.bluetooth_page.hold_note = None;
             if std::mem::take(&mut self.keep_holding) {
                 self.engine.send(Command::HoldOutput(false));
             }
             return;
         };
+        // (a client made anew - "Try again" - knows nothing of the playback yet)
+        if client.id() != self.keep_client {
+            self.keep_client = client.id();
+            self.keep_told_playing = false;
+        }
         // (told only while a device is kept: nothing kept, no word to it)
         let playing = self.playing() && !self.bluetooth_page.kept.is_empty();
         if playing != self.keep_told_playing {
@@ -1174,15 +1209,70 @@ impl App {
         } else {
             client.keep_connected()
         };
-        let hold = connected.iter().any(|address| {
-            self.output_choice.is_empty()
-                || crate::bluetooth::find_sink(
-                    &[(self.output_choice.clone(), String::new())],
-                    address,
-                    &[],
-                )
-                .is_some()
-        });
+        // the sound server asked (on its threads) only while a kept device
+        // is connected
+        if connected.is_empty() {
+            self.keep_mixer = None;
+            self.keep_sound = None;
+        } else if self.keep_mixer.is_none() {
+            let ctx = self.ctx.clone();
+            self.keep_mixer = Some(crate::mixer::Mixer::start(move || ctx.request_repaint()));
+        }
+        if let Some(mixer) = &self.keep_mixer {
+            let stamp = mixer.stamp();
+            if self.keep_sound.as_ref().is_none_or(|k| k.stamp != stamp) {
+                let view = mixer.view();
+                self.keep_sound = Some(KeepSound {
+                    sinks: view.snapshot.sinks.iter().map(|d| d.name.clone()).collect(),
+                    default_sink: view.snapshot.default_sink.clone(),
+                    stamp,
+                });
+            }
+        }
+        let (hold, note) = match &self.keep_sound {
+            None => (false, None),
+            Some(sound) => match &sound.stamp.1 {
+                crate::mixer::Status::Starting => (false, None),
+                crate::mixer::Status::Unavailable(why) => (
+                    false,
+                    Some(format!(
+                        "No silent stream is held: the sound server cannot be asked which \
+                         output this device is ({why}), and the player holds none on a guess."
+                    )),
+                ),
+                crate::mixer::Status::Ready => {
+                    let hold = crate::bluetooth_keep::holds(
+                        &connected,
+                        &self.output_choice,
+                        &sound.sinks,
+                        &sound.default_sink,
+                    );
+                    let note = (!hold).then(|| {
+                        if self.output_choice.is_empty() {
+                            format!(
+                                "The player plays on the default output, and that is another \
+                                 device ({}): no silent stream keeps this one from going idle. \
+                                 Make it the default output, or use \"Use as audio output\".",
+                                if sound.default_sink.is_empty() {
+                                    "none"
+                                } else {
+                                    sound.default_sink.as_str()
+                                }
+                            )
+                        } else {
+                            "The player plays on another output (or this device's is not \
+                             there yet): no silent stream keeps this device from going idle. \
+                             \"Use as audio output\" does."
+                                .to_owned()
+                        }
+                    });
+                    (hold, note)
+                }
+            },
+        };
+        if self.bluetooth_page.hold_note != note {
+            self.bluetooth_page.hold_note = note;
+        }
         if hold != self.keep_holding {
             self.keep_holding = hold;
             self.engine.send(Command::HoldOutput(hold));

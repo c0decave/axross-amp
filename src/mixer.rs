@@ -944,6 +944,13 @@ impl Mixer {
         }
     }
 
+    /// What changes when the view does: its refreshes, and its status (a
+    /// cheap look - the whole view is cloned only where this changed).
+    pub fn stamp(&self) -> (u64, Status) {
+        let v = self.view.lock().unwrap_or_else(|p| p.into_inner());
+        (v.refreshes, v.status.clone())
+    }
+
     pub fn view(&self) -> MixerView {
         self.view
             .lock()
