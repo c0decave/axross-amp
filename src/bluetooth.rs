@@ -17,14 +17,22 @@
 //!   ([`device_text`]).
 //!
 //! The bus is the system bus, or the address in `AXROSS_AMP_BLUEZ_BUS`
-//! (the tests' private bus with axross's fake BlueZ). The work runs on
-//! threads of its own; the window reads [`BluetoothView`].
+//! (the tests' private bus with axross's fake BlueZ) or in [`Options`].
+//! The work runs on threads of its own; the window reads [`BluetoothView`].
+//!
+//! *Keep connected* ([`crate::bluetooth_keep`] decides) runs on a thread
+//! of its own too: it is told of every change BlueZ signals (only while a
+//! device is kept), of a link's reason for going down (Device1's
+//! `Disconnected` signal), of Play and of the user's Connect and
+//! Disconnect, and it connects with calls on threads of their own - the
+//! window never waits for D-Bus.
 
+use crate::bluetooth_keep as keep;
 use std::collections::{BTreeMap, BTreeSet, HashMap, VecDeque};
-use std::sync::atomic::{AtomicU64, Ordering};
+use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
 use std::sync::{Arc, Mutex, OnceLock};
 use std::thread;
-use std::time::Duration;
+use std::time::{Duration, Instant};
 use zbus::blocking::Connection;
 use zbus::message::Type as MessageType;
 use zbus::zvariant::{ObjectPath, OwnedObjectPath, OwnedValue, Value};
@@ -697,6 +705,8 @@ pub struct BluetoothView {
     pub requests: Vec<AgentRequest>,
     /// The latest results, oldest first.
     pub finished: Vec<Finished>,
+    /// *Keep connected*: each kept device's status, by its address.
+    pub keep: BTreeMap<String, keep::Status>,
     /// Counts every change (tests wait on it).
     pub changes: u64,
 }
@@ -732,9 +742,43 @@ struct Inner {
     pair_sent: BTreeSet<String>,
     pair_canceled: BTreeSet<String>,
     agent_registered: bool,
+    /// *Keep connected*: what the keeper last said (by address), and the
+    /// kept devices connected now.
+    keep: BTreeMap<String, keep::Status>,
+    keep_connected: Vec<String>,
+    /// The stops a client made anew is to carry over ("Try again").
+    keep_held: Vec<(String, keep::Why)>,
+    /// Counts every change BlueZ's signals (or a load) made to `objects`:
+    /// the slow check applies an answer only where nothing changed since it
+    /// asked (a newer signal wins over an older answer).
+    model_version: u64,
     changes: u64,
     serial: u64,
     shut: bool,
+}
+
+impl Inner {
+    fn new() -> Inner {
+        Inner {
+            status: Status::Starting,
+            owner: String::new(),
+            objects: BTreeMap::new(),
+            busy: BTreeMap::new(),
+            scans: BTreeMap::new(),
+            requests: Vec::new(),
+            finished: VecDeque::new(),
+            pair_sent: BTreeSet::new(),
+            pair_canceled: BTreeSet::new(),
+            agent_registered: false,
+            keep: BTreeMap::new(),
+            keep_connected: Vec::new(),
+            keep_held: Vec::new(),
+            model_version: 0,
+            changes: 0,
+            serial: 0,
+            shut: false,
+        }
+    }
 }
 
 struct Shared {
@@ -744,6 +788,11 @@ struct Shared {
     agent_path: String,
     /// Held while the agent is registered or taken back.
     agent_lock: Mutex<()>,
+    /// The keeper's queue; whether it keeps any device (only then is it
+    /// told of changes), and whether a change is told and not yet taken.
+    keep_tx: crossbeam_channel::Sender<KeepMsg>,
+    keeping: AtomicBool,
+    keep_told: AtomicBool,
 }
 
 impl Shared {
@@ -753,6 +802,7 @@ impl Shared {
         inner.changes += 1;
         drop(inner);
         (self.wake)();
+        self.tell_keeper();
         r
     }
 
@@ -763,7 +813,22 @@ impl Shared {
             inner.changes += 1;
             drop(inner);
             (self.wake)();
+            self.tell_keeper();
         }
+    }
+
+    /// The keeper looks again - only while it keeps a device, and once for
+    /// any number of changes it has not taken yet (a scan's hundreds of
+    /// signal strengths are one look).
+    fn tell_keeper(&self) {
+        if self.keeping.load(Ordering::Relaxed) && !self.keep_told.swap(true, Ordering::AcqRel) {
+            let _ = self.keep_tx.send(KeepMsg::Changed);
+        }
+    }
+
+    /// Read the model (no change, no repaint, the keeper not told).
+    fn with_inner<R>(&self, f: impl FnOnce(&Inner) -> R) -> R {
+        f(&self.inner.lock().unwrap_or_else(|p| p.into_inner()))
     }
 
     /// BlueZ's unique name now (read only: no change, no repaint).
@@ -807,6 +872,38 @@ impl Shared {
             })
     }
 
+    /// A call whose error is kept as D-Bus says it - "name: message" (the
+    /// keeper judges by it).
+    fn call_named<B>(
+        &self,
+        path: &str,
+        iface: &str,
+        method: &str,
+        body: &B,
+    ) -> Result<Message, String>
+    where
+        B: serde::ser::Serialize + zbus::zvariant::DynamicType,
+    {
+        let conn = self
+            .conn
+            .get()
+            .ok_or_else(|| "org.freedesktop.DBus.Error.Disconnected".to_owned())?;
+        conn.call_method(Some(SERVICE), path, Some(iface), method, body)
+            .map_err(|e| {
+                let (name, message) = dbus_error(&e);
+                let name = if name.is_empty() {
+                    "org.bluez.Error.Failed".to_owned()
+                } else {
+                    name
+                };
+                if message.is_empty() {
+                    name
+                } else {
+                    format!("{name}: {message}")
+                }
+            })
+    }
+
     /// A call whose answer nobody waits for (shutting down).
     fn send<B>(&self, path: &str, iface: &str, method: &str, body: &B)
     where
@@ -844,10 +941,13 @@ fn dbus_error(e: &zbus::Error) -> (String, String) {
 }
 
 static AGENTS: AtomicU64 = AtomicU64::new(1);
+/// Numbers the clients (the window tells a client made anew by it).
+static CLIENTS: AtomicU64 = AtomicU64::new(1);
 
 pub struct Bluetooth {
     shared: Arc<Shared>,
     quit: crossbeam_channel::Sender<Work>,
+    id: u64,
 }
 
 enum Work {
@@ -855,26 +955,49 @@ enum Work {
     Quit,
 }
 
+/// What the keeper is told.
+enum KeepMsg {
+    /// Something BlueZ said changed the model.
+    Changed,
+    /// The addresses kept now.
+    Kept(Vec<String>),
+    Playing(bool),
+    UserConnect(String),
+    UserDisconnect(String),
+    /// Device1's `Disconnected` (the address, the reason).
+    Reason(String, keep::Reason),
+    /// A Connect of the keeper's answered: the address, the try's number,
+    /// Ok or the error ("name: message").
+    Done(String, u64, Result<(), String>),
+    Quit,
+}
+
+/// How a client starts.
+#[derive(Clone, Debug, Default)]
+pub struct Options {
+    /// The bus's address (None: `AXROSS_AMP_BLUEZ_BUS`, else the system bus).
+    pub bus: Option<String>,
+    /// The devices kept connected (addresses).
+    pub keep: Vec<String>,
+    /// The keeper's waits (tests make them short).
+    pub timing: keep::Timing,
+    /// Stops carried over from the client before ("Try again": a device
+    /// disconnected here stays so).
+    pub held: Vec<(String, keep::Why)>,
+}
+
 impl Bluetooth {
     /// Connect (on a thread of its own) and load what BlueZ knows; `wake`
     /// is called after every change.
     pub fn start(wake: impl Fn() + Send + Sync + 'static) -> Bluetooth {
+        Self::start_with(Options::default(), wake)
+    }
+
+    /// As [`Bluetooth::start`], with `options`.
+    pub fn start_with(options: Options, wake: impl Fn() + Send + Sync + 'static) -> Bluetooth {
+        let (keep_tx, keep_rx) = crossbeam_channel::unbounded::<KeepMsg>();
         let shared = Arc::new(Shared {
-            inner: Mutex::new(Inner {
-                status: Status::Starting,
-                owner: String::new(),
-                objects: BTreeMap::new(),
-                busy: BTreeMap::new(),
-                scans: BTreeMap::new(),
-                requests: Vec::new(),
-                finished: VecDeque::new(),
-                pair_sent: BTreeSet::new(),
-                pair_canceled: BTreeSet::new(),
-                agent_registered: false,
-                changes: 0,
-                serial: 0,
-                shut: false,
-            }),
+            inner: Mutex::new(Inner::new()),
             conn: OnceLock::new(),
             wake: Box::new(wake),
             agent_path: format!(
@@ -883,15 +1006,103 @@ impl Bluetooth {
                 AGENTS.fetch_add(1, Ordering::Relaxed)
             ),
             agent_lock: Mutex::new(()),
+            keep_tx,
+            keeping: AtomicBool::new(false),
+            keep_told: AtomicBool::new(false),
         });
         let (tx, rx) = crossbeam_channel::unbounded::<Work>();
         let s = shared.clone();
         let reader_tx = tx.clone();
+        let bus = options.bus.clone();
         thread::Builder::new()
             .name("amp-bluetooth".into())
-            .spawn(move || worker(s, rx, reader_tx))
+            .spawn(move || worker(s, rx, reader_tx, bus))
             .expect("the Bluetooth thread starts");
-        Bluetooth { shared, quit: tx }
+        let s = shared.clone();
+        let seed = std::process::id() as u64
+            ^ std::time::SystemTime::now()
+                .duration_since(std::time::UNIX_EPOCH)
+                .map(|d| d.as_nanos() as u64)
+                .unwrap_or(0);
+        let mut keeper = keep::Keeper::new(options.timing, seed);
+        keeper.set_kept(&options.keep);
+        for (address, why) in &options.held {
+            keeper.carry(address, *why, Instant::now());
+        }
+        thread::Builder::new()
+            .name("amp-bluetooth-keep".into())
+            .spawn(move || keeper_thread(s, keep_rx, keeper))
+            .expect("the keeper's thread starts");
+        let client = Bluetooth {
+            shared,
+            quit: tx,
+            id: CLIENTS.fetch_add(1, Ordering::Relaxed),
+        };
+        if !options.keep.is_empty() {
+            client.set_kept(options.keep);
+        }
+        client
+    }
+
+    /// *Keep connected* for these addresses (the others: no longer).
+    pub fn set_kept(&self, addresses: Vec<String>) {
+        let kept: Vec<String> = addresses
+            .iter()
+            .filter_map(|a| keep::address_key(a))
+            .collect();
+        // (told of changes from now: the keeper looks at the model first)
+        self.shared
+            .keeping
+            .store(!kept.is_empty(), Ordering::Relaxed);
+        let _ = self.shared.keep_tx.send(KeepMsg::Kept(kept));
+    }
+
+    /// Whether music plays (Play connects a kept device, and takes back a
+    /// stop made by another program's disconnect).
+    pub fn keep_playing(&self, playing: bool) {
+        let _ = self.shared.keep_tx.send(KeepMsg::Playing(playing));
+    }
+
+    /// The user pressed Disconnect for `address`: a kept device stays
+    /// disconnected.
+    pub fn keep_user_disconnect(&self, address: &str) {
+        let _ = self
+            .shared
+            .keep_tx
+            .send(KeepMsg::UserDisconnect(address.to_owned()));
+    }
+
+    /// The user pressed Connect for `address`: kept again.
+    pub fn keep_user_connect(&self, address: &str) {
+        let _ = self
+            .shared
+            .keep_tx
+            .send(KeepMsg::UserConnect(address.to_owned()));
+    }
+
+    /// This client's number (one made anew has another).
+    pub fn id(&self) -> u64 {
+        self.id
+    }
+
+    /// The stops a client made anew is to carry over (Options::held).
+    pub fn keep_held(&self) -> Vec<(String, keep::Why)> {
+        self.shared
+            .inner
+            .lock()
+            .unwrap_or_else(|p| p.into_inner())
+            .keep_held
+            .clone()
+    }
+
+    /// The kept devices connected now (their addresses).
+    pub fn keep_connected(&self) -> Vec<String> {
+        self.shared
+            .inner
+            .lock()
+            .unwrap_or_else(|p| p.into_inner())
+            .keep_connected
+            .clone()
     }
 
     pub fn view(&self) -> BluetoothView {
@@ -923,6 +1134,7 @@ impl Bluetooth {
             scans: inner.scans.keys().cloned().collect(),
             requests: inner.requests.iter().map(|p| p.request.clone()).collect(),
             finished: inner.finished.iter().cloned().collect(),
+            keep: inner.keep.clone(),
             changes: inner.changes,
         }
     }
@@ -1037,6 +1249,7 @@ impl Drop for Bluetooth {
                 .send("/org/bluez", AGENT_MANAGER, "UnregisterAgent", &(path,));
         }
         let _ = self.quit.send(Work::Quit);
+        let _ = self.shared.keep_tx.send(KeepMsg::Quit);
     }
 }
 
@@ -1302,12 +1515,14 @@ fn worker(
     shared: Arc<Shared>,
     rx: crossbeam_channel::Receiver<Work>,
     tx: crossbeam_channel::Sender<Work>,
+    bus: Option<String>,
 ) {
-    let built = match std::env::var("AXROSS_AMP_BLUEZ_BUS") {
-        Ok(address) if !address.is_empty() => {
-            zbus::blocking::connection::Builder::address(address.as_str())
-        }
-        _ => zbus::blocking::connection::Builder::system(),
+    let address = bus
+        .or_else(|| std::env::var("AXROSS_AMP_BLUEZ_BUS").ok())
+        .filter(|a| !a.is_empty());
+    let built = match address {
+        Some(address) => zbus::blocking::connection::Builder::address(address.as_str()),
+        None => zbus::blocking::connection::Builder::system(),
     }
     .map(|b| b.method_timeout(CALL_TIMEOUT))
     .and_then(|b| b.build());
@@ -1347,6 +1562,13 @@ fn worker(
             .msg_type(MessageType::Signal)
             .interface(PROPERTIES)
             .and_then(|b| b.member("PropertiesChanged"))
+            .and_then(|b| b.path_namespace("/org/bluez"))
+            .map(|b| b.build()),
+        // (why a link went down - BlueZ versions that say it)
+        MatchRule::builder()
+            .msg_type(MessageType::Signal)
+            .interface(DEVICE)
+            .and_then(|b| b.member("Disconnected"))
             .and_then(|b| b.path_namespace("/org/bluez"))
             .map(|b| b.build()),
     ];
@@ -1429,6 +1651,7 @@ fn load(shared: &Arc<Shared>, conn: &Connection, owner: String) {
         .and_then(|m| m.body().deserialize::<Managed>());
     shared.with(|inner| match answer {
         Ok(objects) => {
+            inner.model_version += 1;
             inner.objects = objects
                 .iter()
                 .map(|(path, ifaces)| (path.as_str().to_owned(), keep(ifaces)))
@@ -1451,6 +1674,7 @@ fn service_gone(shared: &Arc<Shared>) {
     let tokens = shared.with(|inner| {
         inner.owner.clear();
         inner.objects.clear();
+        inner.model_version += 1;
         inner.scans.clear();
         inner.agent_registered = false;
         inner.status = Status::NotRunning;
@@ -1519,6 +1743,7 @@ fn handle(shared: &Arc<Shared>, conn: &Connection, msg: &Message) {
                                     .entry(object.as_str().to_owned())
                                     .or_default()
                                     .extend(kept);
+                                inner.model_version += 1;
                                 update_status(inner);
                             });
                         }
@@ -1530,6 +1755,7 @@ fn handle(shared: &Arc<Shared>, conn: &Connection, msg: &Message) {
                     {
                         let object = object.as_str().to_owned();
                         shared.with(|inner| {
+                            inner.model_version += 1;
                             if let Some(ifaces) = inner.objects.get_mut(&object) {
                                 for name in &gone {
                                     ifaces.remove(name);
@@ -1543,6 +1769,24 @@ fn handle(shared: &Arc<Shared>, conn: &Connection, msg: &Message) {
                                 update_status(inner);
                             }
                         });
+                    }
+                }
+                (DEVICE, "Disconnected") => {
+                    if let Ok((reason, _message)) = msg.body().deserialize::<(String, String)>() {
+                        let address = shared.with_inner(|inner| {
+                            inner
+                                .objects
+                                .get(&path)
+                                .and_then(|i| i.get(DEVICE))
+                                .map(|p| get_str(p, "Address"))
+                        });
+                        if let Some(address) = address
+                            && shared.keeping.load(Ordering::Relaxed)
+                        {
+                            let _ = shared
+                                .keep_tx
+                                .send(KeepMsg::Reason(address, keep::Reason::from_dbus(&reason)));
+                        }
                     }
                 }
                 (PROPERTIES, "PropertiesChanged") => {
@@ -1560,6 +1804,7 @@ fn handle(shared: &Arc<Shared>, conn: &Connection, msg: &Message) {
                             else {
                                 return false;
                             };
+                            inner.model_version += 1;
                             p.extend(props(&changed));
                             for name in &invalidated {
                                 p.remove(name);
@@ -1723,9 +1968,400 @@ fn agent_call(shared: &Arc<Shared>, conn: &Connection, msg: &Message, member: &s
     }
 }
 
+// -- keep connected: the keeper's thread --------------------------------------------------
+
+/// What BlueZ's model says of a kept address: its object path and what
+/// the keeper needs (None: no such device - or, with no adapter at all, an
+/// adapter off).
+fn seen_of(inner: &Inner, address: &str) -> (Option<String>, Option<keep::Seen>) {
+    let powered = |adapter: &str| {
+        inner
+            .objects
+            .get(adapter)
+            .and_then(|i| i.get(ADAPTER))
+            .is_some_and(|p| get_bool(p, "Powered"))
+    };
+    // (the same device known on two adapters: the powered one, the connected one)
+    let found = inner
+        .objects
+        .iter()
+        .filter_map(|(path, ifaces)| {
+            let p = ifaces.get(DEVICE)?;
+            keep::address_key(&get_str(p, "Address"))
+                .is_some_and(|a| a == address)
+                .then_some((path, p))
+        })
+        .map(|(path, p)| {
+            let adapter = get_str(p, "Adapter");
+            let adapter = if adapter.is_empty() {
+                path.rsplit_once('/')
+                    .map(|(a, _)| a.to_owned())
+                    .unwrap_or_default()
+            } else {
+                adapter
+            };
+            (
+                path.clone(),
+                keep::Seen {
+                    paired: get_bool(p, "Paired"),
+                    connected: get_bool(p, "Connected"),
+                    blocked: get_bool(p, "Blocked"),
+                    powered: powered(&adapter),
+                },
+            )
+        })
+        // (the paired one first: an unpaired twin a scan found on a second
+        // adapter is no stop - review L-3)
+        .max_by_key(|(_, s)| (s.paired, s.powered, s.connected));
+    match found {
+        Some((path, seen)) => (Some(path), Some(seen)),
+        None if !inner.objects.values().any(|i| i.contains_key(ADAPTER)) => (
+            None,
+            Some(keep::Seen {
+                paired: true,
+                connected: false,
+                blocked: false,
+                powered: false,
+            }),
+        ),
+        None => (None, None),
+    }
+}
+
+/// A word for the log of what a status is (said when it changes).
+fn status_word(status: &keep::Status) -> String {
+    match status {
+        keep::Status::Connected => "connected".into(),
+        keep::Status::Connecting { .. } | keep::Status::Waiting { .. } => "reconnecting".into(),
+        keep::Status::Stopped(why) => format!("paused ({})", why.text()),
+        keep::Status::Pending => "waiting for BlueZ".into(),
+    }
+}
+
+fn keeper_thread(
+    shared: Arc<Shared>,
+    rx: crossbeam_channel::Receiver<KeepMsg>,
+    mut keeper: keep::Keeper,
+) {
+    use crossbeam_channel::RecvTimeoutError;
+    let mut paths: BTreeMap<String, String> = BTreeMap::new();
+    let mut said: BTreeMap<String, String> = BTreeMap::new();
+    let check_every = keeper.timing().check_every;
+    let mut next_check = Instant::now() + check_every;
+    let checking = Arc::new(AtomicBool::new(false));
+    loop {
+        // (asleep while nothing is kept, or nothing waits: no polling)
+        let kept_any = keeper.kept().next().is_some();
+        let due = keeper
+            .next_due()
+            .into_iter()
+            .chain(kept_any.then_some(next_check))
+            .min();
+        let msg = match due {
+            Some(at) => match rx.recv_timeout(at.saturating_duration_since(Instant::now())) {
+                Ok(m) => Some(m),
+                Err(RecvTimeoutError::Timeout) => None,
+                Err(RecvTimeoutError::Disconnected) => return,
+            },
+            None => match rx.recv() {
+                Ok(m) => Some(m),
+                Err(_) => return,
+            },
+        };
+        let now = Instant::now();
+        match msg {
+            Some(KeepMsg::Quit) => return,
+            Some(KeepMsg::Changed) | None => {}
+            Some(KeepMsg::Kept(list)) => {
+                keeper.set_kept(&list);
+                said.retain(|a, _| list.contains(a));
+                // (a device no longer kept is no longer asked about - review L-4)
+                paths.retain(|a, _| list.contains(a));
+            }
+            Some(KeepMsg::Playing(on)) => keeper.set_playing(on, now),
+            Some(KeepMsg::UserConnect(a)) => keeper.user_connect(&a, now),
+            Some(KeepMsg::UserDisconnect(a)) => keeper.user_disconnect(&a, now),
+            Some(KeepMsg::Reason(a, r)) => keeper.reason(&a, r, now),
+            Some(KeepMsg::Done(a, serial, result)) => {
+                keeper.connect_answer(&a, serial, result, now)
+            }
+        }
+        // (the changes told so far are taken: the next one is told anew)
+        shared.keep_told.store(false, Ordering::Release);
+        // the model as it is now, for every kept device
+        let kept: Vec<String> = keeper.kept().cloned().collect();
+        let (bluez, seen, busy) = shared.with_inner(|inner| {
+            let bluez = match inner.status {
+                Status::Starting => None,
+                Status::Ready | Status::NoAdapter => Some(true),
+                _ => Some(false),
+            };
+            let seen: Vec<(String, Option<String>, Option<keep::Seen>)> = kept
+                .iter()
+                .map(|a| {
+                    let (path, seen) = seen_of(inner, a);
+                    (a.clone(), path, seen)
+                })
+                .collect();
+            (bluez, seen, inner.busy.clone())
+        });
+        if let Some(bluez) = bluez {
+            keeper.set_bluez(bluez);
+            for (address, path, s) in &seen {
+                match path {
+                    Some(p) => paths.insert(address.clone(), p.clone()),
+                    None => paths.remove(address),
+                };
+                keeper.observe(address, if bluez { *s } else { None }, now);
+            }
+        }
+        let todo = keeper.tick(now, |a| paths.get(a).is_some_and(|p| busy.contains_key(p)));
+        for keep::Do::Connect(address, serial) in todo {
+            match paths.get(&address) {
+                Some(path) => keep_connect(&shared, path.clone(), address, serial),
+                None => {
+                    let _ = shared.keep_tx.send(KeepMsg::Done(
+                        address,
+                        serial,
+                        Err("org.bluez.Error.DoesNotExist".into()),
+                    ));
+                }
+            }
+        }
+        // the slow check: BlueZ asked itself, now and then
+        if kept_any && now >= next_check {
+            next_check = now + check_every;
+            if bluez == Some(true) && !checking.swap(true, Ordering::AcqRel) {
+                let s = shared.clone();
+                let busy = checking.clone();
+                let targets: Vec<String> = paths.values().cloned().collect();
+                let _ = thread::Builder::new()
+                    .name("amp-bluetooth-keep-check".into())
+                    .spawn(move || {
+                        keep_check(&s, &targets);
+                        busy.store(false, Ordering::Release);
+                    });
+            }
+        }
+        // what the window shows; a change of kind said in the log (the
+        // address masked)
+        let statuses = keeper.statuses();
+        let connected = keeper.connected();
+        let held = keeper.held();
+        for (address, status) in &statuses {
+            let word = status_word(status);
+            if said.get(address) != Some(&word) {
+                crate::say!(
+                    "axross-amp: Bluetooth keep connected: {} {word}",
+                    keep::masked(address)
+                );
+                said.insert(address.clone(), word);
+            }
+        }
+        let changed = {
+            let mut inner = shared.inner.lock().unwrap_or_else(|p| p.into_inner());
+            inner.keep_held = held;
+            let changed = inner.keep != statuses || inner.keep_connected != connected;
+            if changed {
+                inner.keep = statuses;
+                inner.keep_connected = connected;
+                inner.changes += 1;
+            }
+            changed
+        };
+        if changed {
+            (shared.wake)();
+        }
+    }
+}
+
+/// A Connect of the keeper's, on a thread of its own: the device marked
+/// busy meanwhile (the window shows it, the user's own operations wait),
+/// the answer to the keeper.
+fn keep_connect(shared: &Arc<Shared>, path: String, address: String, serial: u64) {
+    let free = {
+        let mut inner = shared.inner.lock().unwrap_or_else(|p| p.into_inner());
+        let free = !inner.shut && !inner.busy.contains_key(&path);
+        if free {
+            inner.busy.insert(path.clone(), Op::Connect);
+            inner.changes += 1;
+        }
+        free
+    };
+    if !free {
+        let _ = shared.keep_tx.send(KeepMsg::Done(
+            address,
+            serial,
+            Err("org.bluez.Error.InProgress".into()),
+        ));
+        return;
+    }
+    (shared.wake)();
+    let s = shared.clone();
+    let (p, a) = (path.clone(), address.clone());
+    let spawned = thread::Builder::new()
+        .name("amp-bluetooth-keep-connect".into())
+        .spawn(move || {
+            let result = s.call_named(&p, DEVICE, "Connect", &()).map(drop);
+            s.with(|inner| {
+                if inner.busy.get(&p) == Some(&Op::Connect) {
+                    inner.busy.remove(&p);
+                }
+            });
+            let _ = s.keep_tx.send(KeepMsg::Done(a, serial, result));
+        });
+    if spawned.is_err() {
+        shared.with(|inner| inner.busy.remove(&path));
+        let _ = shared.keep_tx.send(KeepMsg::Done(
+            address,
+            serial,
+            Err("org.bluez.Error.Failed".into()),
+        ));
+    }
+}
+
+/// The property in an answer of Properties.Get (a variant).
+fn variant_prop(answer: &Message) -> Option<Prop> {
+    answer
+        .body()
+        .deserialize::<OwnedValue>()
+        .ok()
+        .map(|v| prop(&v))
+}
+
+/// The slow check's answer `truth` for `object`'s `iface`.`name`, asked
+/// when the model was at version `asked`: taken only where it differs and
+/// nothing changed the model since (a signal that came meanwhile is newer
+/// than the answer - review L-5). Whether it changed the model.
+fn apply_checked(
+    inner: &mut Inner,
+    asked: u64,
+    object: &str,
+    iface: &str,
+    name: &str,
+    truth: Prop,
+) -> bool {
+    if inner.model_version != asked {
+        return false;
+    }
+    let Some(p) = inner.objects.get_mut(object).and_then(|i| i.get_mut(iface)) else {
+        return false;
+    };
+    if p.get(name) == Some(&truth) {
+        return false;
+    }
+    p.insert(name.to_owned(), truth);
+    inner.model_version += 1;
+    true
+}
+
+/// The slow check: whether BlueZ itself says what the model says of each
+/// kept device's connection and its adapter's power; where not, the model
+/// takes BlueZ's word (as if its signal had come).
+fn keep_check(shared: &Arc<Shared>, paths: &[String]) {
+    for path in paths {
+        let adapter = shared.with_inner(|inner| {
+            inner
+                .objects
+                .get(path)
+                .and_then(|i| i.get(DEVICE))
+                .map(|p| get_str(p, "Adapter"))
+        });
+        let Some(adapter) = adapter else { continue };
+        for (object, iface, name) in [
+            (path.as_str(), DEVICE, "Connected"),
+            (adapter.as_str(), ADAPTER, "Powered"),
+        ] {
+            if object.is_empty() {
+                continue;
+            }
+            let asked = shared.with_inner(|inner| inner.model_version);
+            let Ok(answer) = shared.call_named(object, PROPERTIES, "Get", &(iface, name)) else {
+                continue;
+            };
+            let Some(truth) = variant_prop(&answer) else {
+                continue;
+            };
+            shared.with_if(|inner| apply_checked(inner, asked, object, iface, name, truth));
+        }
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    /// The slow check reads Properties.Get's answer (a variant) as a signal's
+    /// value is read.
+    #[test]
+    fn a_property_answer_is_read_as_a_signal_is() {
+        let answer = |v: Value<'_>| {
+            Message::method_call("/org/bluez/hci0", "Get")
+                .unwrap()
+                .build(&(v,))
+                .unwrap()
+        };
+        assert_eq!(
+            variant_prop(&answer(Value::from(true))),
+            Some(Prop::Bool(true))
+        );
+        assert_eq!(
+            variant_prop(&answer(Value::from(false))),
+            Some(Prop::Bool(false))
+        );
+        assert_eq!(variant_prop(&answer(Value::from(7u32))), Some(Prop::Int(7)));
+        let not_a_variant = Message::method_call("/x", "Get")
+            .unwrap()
+            .build(&())
+            .unwrap();
+        assert_eq!(variant_prop(&not_a_variant), None);
+    }
+
+    /// The slow check's answer is taken only where nothing changed the model
+    /// since it asked: a signal that came meanwhile is newer (review L-5).
+    #[test]
+    fn an_older_answer_never_overwrites_a_newer_signal() {
+        let mut inner = Inner::new();
+        let dev = "/org/bluez/hci0/dev_AA_BB_CC_DD_EE_01";
+        let mut props = Props::new();
+        props.insert("Connected".into(), Prop::Bool(true));
+        inner
+            .objects
+            .insert(dev.into(), Ifaces::from([(DEVICE.to_owned(), props)]));
+        let asked = inner.model_version;
+        // a signal came between the question and the answer
+        inner.model_version += 1;
+        assert!(!apply_checked(
+            &mut inner,
+            asked,
+            dev,
+            DEVICE,
+            "Connected",
+            Prop::Bool(false)
+        ));
+        assert_eq!(inner.objects[dev][DEVICE]["Connected"], Prop::Bool(true));
+        // nothing came: BlueZ's word is taken
+        let asked = inner.model_version;
+        assert!(apply_checked(
+            &mut inner,
+            asked,
+            dev,
+            DEVICE,
+            "Connected",
+            Prop::Bool(false)
+        ));
+        assert_eq!(inner.objects[dev][DEVICE]["Connected"], Prop::Bool(false));
+        // the same as the model: no change
+        let asked = inner.model_version;
+        assert!(!apply_checked(
+            &mut inner,
+            asked,
+            dev,
+            DEVICE,
+            "Connected",
+            Prop::Bool(false)
+        ));
+    }
 
     #[test]
     fn names_lose_control_and_format_characters() {

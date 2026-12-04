@@ -1,5 +1,7 @@
 //! A private D-Bus with axross's fake BlueZ (`tests/fake_bluez.py` of
-//! axross, named by AMP_FAKE_BLUEZ; AMP_PYTHON: a Python with jeepney).
+//! axross, named by AMP_FAKE_BLUEZ; AMP_PYTHON: a Python with jeepney),
+//! run through `fake_bluez_ext.py` beside this file: the fake as it is, and
+//! BlueZ 5.83's Device1 `Disconnected` signal on top (op "disconnected").
 #![allow(dead_code)]
 
 use serde_json::{Value, json};
@@ -21,7 +23,13 @@ impl Bus {
     pub fn start() -> Option<Bus> {
         let script = PathBuf::from(std::env::var_os("AMP_FAKE_BLUEZ")?);
         let python = std::env::var("AMP_PYTHON").unwrap_or_else(|_| "python3".into());
-        let dir = std::env::temp_dir().join(format!("amp-bluez-{}", std::process::id()));
+        // (one folder a bus: tests of one binary may each start their own)
+        static BUSES: std::sync::atomic::AtomicUsize = std::sync::atomic::AtomicUsize::new(0);
+        let dir = std::env::temp_dir().join(format!(
+            "amp-bluez-{}-{}",
+            std::process::id(),
+            BUSES.fetch_add(1, std::sync::atomic::Ordering::Relaxed)
+        ));
         let _ = std::fs::remove_dir_all(&dir);
         std::fs::create_dir_all(&dir).unwrap();
         let mut daemon = Command::new("dbus-daemon")
@@ -50,8 +58,12 @@ impl Bus {
     }
 
     pub fn start_fake(&mut self) {
+        let ext = std::path::Path::new(env!("CARGO_MANIFEST_DIR"))
+            .join("tests/support/fake_bluez_ext.py");
         let mut fake = Command::new(&self.python)
-            .arg(&self.script)
+            .arg("-I")
+            .arg(&ext)
+            .env("AMP_FAKE_BLUEZ", &self.script)
             .env("DBUS_SESSION_BUS_ADDRESS", &self.address)
             .stdout(Stdio::piped())
             .stderr(Stdio::inherit())

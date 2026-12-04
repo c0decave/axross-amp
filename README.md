@@ -12,7 +12,7 @@ axross's Media Player as a program of its own - written in Rust.
 - **Ten designs** - Modern, Zen, Hi-fi rack, 90s desktop, Cassette deck, Terminal, Brutalist, Glass, Soft, Collage
 - **Twelve themes** - design tokens, contrast tested to WCAG AA (AAA in High contrast), follows the desktop's light or dark
 - **Show on display** - the pictures full screen on a TV or projector, the sound moved to its HDMI or DisplayPort output
-- **Mixer and Bluetooth built in** - the sound server's devices and applications, pairing and connecting headsets
+- **Mixer and Bluetooth built in** - the sound server's devices and applications, pairing and connecting headsets, and *Keep connected* for a speaker that stays connected and awake
 - **At home on the desktop** - MPRIS media keys (Linux), one instance, the state shared with axross, and updates from the signed GitHub releases (Options › Check for updates…)
 
 ## Contents

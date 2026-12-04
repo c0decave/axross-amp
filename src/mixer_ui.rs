@@ -104,6 +104,12 @@ pub enum PlayerChange {
     Volume(u32),
     Muted(bool),
     Equalizer(bool),
+    /// The Bluetooth tab: *Keep connected* on or off for the device of
+    /// this address (kept in the settings).
+    KeepConnected {
+        address: String,
+        on: bool,
+    },
 }
 
 fn icon(bus: &str, form: &str, kind: Kind) -> &'static str {

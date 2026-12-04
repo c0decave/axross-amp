@@ -4,6 +4,85 @@ axross-amp is axross's Media Player as a program of its own, in Rust. The
 versions before 0.14.0 were not published; they are listed so the history
 reads whole.
 
+## Unreleased (0.17.2)
+
+### Added
+- **Bluetooth: *Keep connected*** (a user's wish: a speaker that stays
+  connected, no reconnecting by hand, no idle - switchable). A switch for a
+  paired speaker or headset (A2DP, headset or hands-free; not offered for
+  keyboards or phones) in the Bluetooth tab (Linux), off by default, kept in
+  `~/.config/axross/axross-amp.json` (`"bluetooth_keep_connected"`: the
+  addresses, at most 32). While it is on:
+  - the device is connected when the player starts and when playback
+    starts, and again after a drop nobody here asked for - waiting 1 s,
+    2 s, 4 s ... at most 60 s between tries, each wait shortened by up to
+    a quarter at random, without limit; the waits start from 1 s again
+    once a link has held 30 s. BlueZ's signals drive it (Device1
+    `Connected`, and on BlueZ 5.83+ `Disconnected` with its reason, the
+    adapter's `Powered`, devices added and removed, bluetoothd coming and
+    going); the only polling is one question to BlueZ a minute while a
+    device is kept, in case a signal was lost (a signal that came
+    meanwhile wins over the answer);
+  - it is let be - without a tug of war - after **Disconnect** in the
+    player (until it is connected again by anyone, Connect is pressed, the
+    switch is turned off and on, or the next start); after a **disconnect
+    by another program**: on BlueZ 5.83+ BlueZ's reason "Local" says so; on
+    older BlueZ (no reason) a disconnect while music plays is a drop, and
+    one while nothing plays is tried once after 30 s - a second one right
+    after that try, while nothing plays, is the user's; when a link the
+    player made goes down within 15 s three times in a row for any reason
+    but a lost link or sleep (a speaker's power button putting it in
+    standby, a phone taking a one-host speaker); when the device refuses
+    this computer's key ("pair it again") or offers no usable profile five
+    tries in a row. Play takes back what was not the user's own Disconnect
+    here or a refused key. These stops outlast the adapter going off and on,
+    bluetoothd restarting and "Try again". While the **adapter is off** or
+    rfkill'd, the device is **removed or unpaired**, **bluetoothd is not
+    running**: nothing is tried, and it resumes by itself when they are back;
+  - **no idle**: while it is connected and the sound server's output the
+    player plays to is the device's own (the sound server's default when
+    the player's output is the default - asked through `pactl`, followed
+    with `pactl subscribe` only while a kept device is connected), the
+    player keeps its output stream open while paused or stopped - digital
+    silence, about 47 callbacks a second at 48 kHz, instead of letting the
+    stream go after 5 s (0.17.1) - so the sound server does not suspend the
+    device's output and the device hears a stream. The laptop's speakers or
+    an HDMI output are never held on its behalf; without `pactl` nothing is
+    held; the tab says why. The silence still costs the sound server's
+    graph, the Bluetooth codec's encoding and the radio's sending at the
+    codec's rate (not measured yet). A speaker's own sleep timer that
+    judges the sound, not the link, cannot be kept awake by silence (see
+    the README);
+  - the tab shows where it stands: kept connected, reconnecting (attempt
+    n, the next in s seconds; on older BlueZ the one try after a reasonless
+    disconnect says so), or paused and why. The log says when that
+    changes, the address masked (`XX:XX:XX:XX:EE:01`).
+  Switched off, nothing of it runs: no thread wakes, no silent stream, no
+  question to BlueZ. Never in the window's way: every D-Bus call on threads
+  of their own, the client started at once whether the system bus and BlueZ
+  are there or not. An independent review (7/10, 3 Medium, 8 Low) was
+  answered before release - its repros are regression tests now.
+  Tested: the decision alone with a clock of its own (src/bluetooth_keep.rs:
+  waits, resets, every stop and resume, late reasons, the tug of war with
+  and without reasons, the stops across adapter and BlueZ cycles, a failed
+  try let go locally, hopeless errors, stops carried to a new client, late
+  answers; which sink is held); the slow check never overwriting a newer
+  signal (src/bluetooth.rs); against axross's fake BlueZ on a private bus,
+  run with BlueZ 5.83's `Disconnected` signal added
+  (`tests/support/fake_bluez_ext.py`; `tests/bluetooth_keep.rs`: connected
+  at the start, a drop, out of range and back, Disconnect here, another
+  program's disconnect while paused on older BlueZ, the signal's Remote and
+  Local, a speaker sent to standby again and again, a refused key, "Try
+  again", an unpaired twin on a second adapter, a device no longer kept no
+  longer polled, a tug of war, the adapter off and on, the switch off, the
+  device removed and unpaired, bluetoothd gone and back, no bus and a bus
+  that never answers); the window with a kept device and a bus that never
+  answers drawing within a time budget, and with the fakes of BlueZ and
+  `pactl`: nothing held without `pactl` or with the laptop's output the
+  default (let go after 5 s), held once the speaker is the default, let go
+  once the switch is off (`tests/bluetooth_keep_app.rs`); the engine's hold
+  (`tests/engine.rs`). No new crates (zbus as before).
+
 ## 0.17.1 - 2026-11-27
 
 Titles that move so all of them is read, a cover for every track, the
