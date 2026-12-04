@@ -4,7 +4,11 @@ axross-amp is axross's Media Player as a program of its own, in Rust. The
 versions before 0.14.0 were not published; they are listed so the history
 reads whole.
 
-## Unreleased (0.17.2)
+## 0.17.2 - 2026-12-04
+
+A speaker or headset that stays connected and awake - *Keep connected* in
+the Bluetooth tab, with what its review found - and pin-project-lite moved
+off a yanked version.
 
 ### Added
 - **Bluetooth: *Keep connected*** (a user's wish: a speaker that stays
@@ -82,6 +86,16 @@ reads whole.
   default (let go after 5 s), held once the speaker is the default, let go
   once the switch is off (`tests/bluetooth_keep_app.rs`); the engine's hold
   (`tests/engine.rs`). No new crates (zbus as before).
+
+### Changed
+- **pin-project-lite 0.2.19** (was 0.2.17, which crates.io yanked with
+  every 0.2.7-0.2.18 for a soundness fix, taiki-e/pin-project-lite#100;
+  through the async and D-Bus crates, nothing of it is called here directly).
+  The diff from 0.2.17 was read in full (macro_rules only, no new unsafe
+  operation, no build-time code); the supply-chain gate takes it before its
+  14 days by a documented exception for this version alone
+  (`security/cargo_baseline/pin-project-lite.json`). Nothing else in the
+  lock moved; `THIRD_PARTY_LICENSES.md` names the new version.
 
 ## 0.17.1 - 2026-11-27
 
