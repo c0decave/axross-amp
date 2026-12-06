@@ -1144,6 +1144,177 @@ fn an_all_zero_key_verifies_nothing() {
     assert!(TRUSTED_KEYS.iter().all(|k| *k != [0u8; 32]));
 }
 
+/// The forgeries of axross-shared's release spec (release-spec/vectors/
+/// vectors.json at axross-shared 99e14e8, the `sig-*-only` cases): one
+/// SHA256SUMS signed without a private key for each weak key.
+const WEAK_SUMS: [&str; 4] = [
+    "5feceb66ffc86f38d952786c6d696c79c2dbc239dd4e91b46729d73a27fb57e9  axross-amp-0.17.2-linux-x86_64.tar.gz\n6b86b273ff34fce19d6b804eff5a3f5747ada4eaa22f1d49c01e52ddb7875b4b *axross-amp-0.17.2-windows-x64.exe\n2c8b871e52d4e5f5db5ff84a82a45327e20df77edef961c4b6fa0e9c3d97ce5b  pad-7.bin\n",
+    "5feceb66ffc86f38d952786c6d696c79c2dbc239dd4e91b46729d73a27fb57e9  axross-amp-0.17.2-linux-x86_64.tar.gz\n6b86b273ff34fce19d6b804eff5a3f5747ada4eaa22f1d49c01e52ddb7875b4b *axross-amp-0.17.2-windows-x64.exe\n0f8eb4b72b6e0c9e88b388eb967b49e067ef1004bf07bffc22c3acb13b43580a  forged-0.bin\n",
+    "5feceb66ffc86f38d952786c6d696c79c2dbc239dd4e91b46729d73a27fb57e9  axross-amp-0.17.2-linux-x86_64.tar.gz\n6b86b273ff34fce19d6b804eff5a3f5747ada4eaa22f1d49c01e52ddb7875b4b *axross-amp-0.17.2-windows-x64.exe\nadb019dcde61d092941e0fec4e89b405130df238877e2611c330ae95a7266487  forged-1.bin\n",
+    "5feceb66ffc86f38d952786c6d696c79c2dbc239dd4e91b46729d73a27fb57e9  axross-amp-0.17.2-linux-x86_64.tar.gz\n6b86b273ff34fce19d6b804eff5a3f5747ada4eaa22f1d49c01e52ddb7875b4b *axross-amp-0.17.2-windows-x64.exe\n",
+];
+/// (vector id, the weak key, its SHA256SUMS in WEAK_SUMS, the forged signature)
+const WEAK_FORGERIES: [(&str, &str, usize, &str); 13] = [
+    (
+        "zero-key-only-forged",
+        "0000000000000000000000000000000000000000000000000000000000000000",
+        0,
+        "01000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000",
+    ),
+    (
+        "weak-identity-only",
+        "0100000000000000000000000000000000000000000000000000000000000000",
+        1,
+        "01000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000",
+    ),
+    (
+        "weak-identity-sign-only",
+        "0100000000000000000000000000000000000000000000000000000000000080",
+        1,
+        "01000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000",
+    ),
+    (
+        "weak-order2-only",
+        "ecffffffffffffffffffffffffffffffffffffffffffffffffffffffffffff7f",
+        1,
+        "01000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000",
+    ),
+    (
+        "weak-order2-sign-only",
+        "ecffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffff",
+        1,
+        "ecffffffffffffffffffffffffffffffffffffffffffffffffffffffffffff7f0000000000000000000000000000000000000000000000000000000000000000",
+    ),
+    (
+        "weak-order4-sign-only",
+        "0000000000000000000000000000000000000000000000000000000000000080",
+        2,
+        "01000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000",
+    ),
+    (
+        "weak-order8-a-only",
+        "26e8958fc2b227b045c3f489f2ef98f0d5dfac05d3c63339b13802886d53fc05",
+        1,
+        "01000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000",
+    ),
+    (
+        "weak-order8-b-only",
+        "26e8958fc2b227b045c3f489f2ef98f0d5dfac05d3c63339b13802886d53fc85",
+        1,
+        "ecffffffffffffffffffffffffffffffffffffffffffffffffffffffffffff7f0000000000000000000000000000000000000000000000000000000000000000",
+    ),
+    (
+        "weak-order8-c-only",
+        "c7176a703d4dd84fba3c0b760d10670f2a2053fa2c39ccc64ec7fd7792ac037a",
+        2,
+        "26e8958fc2b227b045c3f489f2ef98f0d5dfac05d3c63339b13802886d53fc850000000000000000000000000000000000000000000000000000000000000000",
+    ),
+    (
+        "weak-order8-d-only",
+        "c7176a703d4dd84fba3c0b760d10670f2a2053fa2c39ccc64ec7fd7792ac03fa",
+        1,
+        "c7176a703d4dd84fba3c0b760d10670f2a2053fa2c39ccc64ec7fd7792ac037a0000000000000000000000000000000000000000000000000000000000000000",
+    ),
+    (
+        "weak-noncanon-p-only",
+        "edffffffffffffffffffffffffffffffffffffffffffffffffffffffffffff7f",
+        1,
+        "00000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000",
+    ),
+    (
+        "weak-noncanon-p1-only",
+        "eeffffffffffffffffffffffffffffffffffffffffffffffffffffffffffff7f",
+        1,
+        "01000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000",
+    ),
+    (
+        "weak-noncanon-max-only",
+        "ffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffff7f",
+        3,
+        "01000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000",
+    ),
+];
+
+fn unhex<const N: usize>(text: &str) -> [u8; N] {
+    let mut out = [0u8; N];
+    for (i, b) in out.iter_mut().enumerate() {
+        *b = u8::from_str_radix(&text[2 * i..2 * i + 2], 16).unwrap();
+    }
+    out
+}
+
+/// The weak keys: the points of small order with either sign bit and the
+/// non-canonical encodings (the 14 of review 0.17.3, L1, and the spec's
+/// largest) - and no pinned key is one of them.
+#[test]
+fn the_weak_keys_are_known_and_none_is_pinned() {
+    for weak in [
+        "0000000000000000000000000000000000000000000000000000000000000000",
+        "0000000000000000000000000000000000000000000000000000000000000080",
+        "0100000000000000000000000000000000000000000000000000000000000000",
+        "0100000000000000000000000000000000000000000000000000000000000080",
+        "ecffffffffffffffffffffffffffffffffffffffffffffffffffffffffffff7f",
+        "ecffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffff",
+        "26e8958fc2b227b045c3f489f2ef98f0d5dfac05d3c63339b13802886d53fc05",
+        "26e8958fc2b227b045c3f489f2ef98f0d5dfac05d3c63339b13802886d53fc85",
+        "c7176a703d4dd84fba3c0b760d10670f2a2053fa2c39ccc64ec7fd7792ac037a",
+        "c7176a703d4dd84fba3c0b760d10670f2a2053fa2c39ccc64ec7fd7792ac03fa",
+        "edffffffffffffffffffffffffffffffffffffffffffffffffffffffffffff7f",
+        "edffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffff",
+        "eeffffffffffffffffffffffffffffffffffffffffffffffffffffffffffff7f",
+        "eeffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffff",
+        "ffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffff7f",
+    ] {
+        assert!(weak_key(&unhex(weak)), "{weak} is not taken for weak");
+    }
+    // (the largest canonical y, p - 1, and real keys: not weak)
+    assert!(!weak_key(&unhex(
+        "ecffffffffffffffffffffffffffffffffffffffffffffffffffffffffffff7e"
+    )));
+    assert!(!weak_key(&public(&keypair())));
+    assert!(TRUSTED_KEYS.iter().all(|k| !weak_key(k)));
+}
+
+/// A signature forged for each weak key (the spec's vectors: no private
+/// key behind it) is refused - alone, with the weak key the only one
+/// pinned, and beside a real key; a real signature beside a weak key is
+/// still taken.
+#[test]
+fn a_forged_signature_for_each_weak_key_is_refused() {
+    let real = keypair();
+    let mut ring_takes = Vec::new();
+    for (id, key, sums, sig) in WEAK_FORGERIES {
+        let key: [u8; 32] = unhex(key);
+        let sig: [u8; 64] = unhex(sig);
+        let sums = WEAK_SUMS[sums].as_bytes();
+        assert!(weak_key(&key), "{id}");
+        // (what ring itself says, without the weak-key rule)
+        if ring::signature::UnparsedPublicKey::new(&ring::signature::ED25519, key)
+            .verify(sums, &sig)
+            .is_ok()
+        {
+            ring_takes.push(id);
+        }
+        let alone = verify_signature(sums, &sig, &[key]).unwrap_err();
+        assert!(alone.contains("no usable release key"), "{id}: {alone}");
+        assert!(
+            verify_signature(sums, &sig, &[key, public(&real)]).is_err(),
+            "{id}"
+        );
+        let good = real.sign(sums);
+        assert!(
+            verify_signature(sums, good.as_ref(), &[key, public(&real)]).is_ok(),
+            "{id}"
+        );
+    }
+    // (the forgeries are real: ring 0.17.14 alone takes 12 of the 13 -
+    // every one but y = 2^255 - 1, which it cannot decode)
+    assert!(
+        ring_takes.contains(&"zero-key-only-forged") && ring_takes.len() >= 12,
+        "{ring_takes:?}"
+    );
+}
+
 /// The release's text has every invisible and bidi character taken out -
 /// the Arabic letter mark, the word joiner, the line separator, tags - not
 /// only some of the bidi controls.
