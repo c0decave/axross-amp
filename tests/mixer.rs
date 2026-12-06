@@ -6,13 +6,16 @@
 #[path = "support/scratch.rs"]
 mod scratch;
 
+#[path = "support/fakes.rs"]
+mod fakes;
+
 use axross_amp::mixer::{Action, Kind, Mixer, Status};
 use serde_json::Value;
 use std::path::{Path, PathBuf};
 use std::time::{Duration, Instant};
 
 fn install(dir: &Path) -> Option<(PathBuf, PathBuf)> {
-    let script = PathBuf::from(std::env::var_os("AMP_FAKE_PACTL")?);
+    let script = fakes::pactl()?;
     let python = std::env::var("AMP_PYTHON").unwrap_or_else(|_| "python3".into());
     let code = format!(
         "import sys; sys.path.insert(0, {:?}); import fake_pactl; from pathlib import Path; fake_pactl.install(Path({:?}))",
@@ -229,7 +232,7 @@ fn lists_commands_live_updates_and_failures_against_the_fake_pactl() {
 
     // a change made elsewhere arrives through pactl subscribe
     let before = mixer.view().refreshes;
-    let fake = std::path::Path::new(&std::env::var_os("AMP_FAKE_PACTL").unwrap()).to_path_buf();
+    let fake = fakes::pactl().unwrap();
     let python = std::env::var("AMP_PYTHON").unwrap_or_else(|_| "python3".into());
     let status = std::process::Command::new(&python)
         .arg(&fake)

@@ -4,8 +4,8 @@
 //! `fake_bluez_ext.py` beside this file: the fake as it is, and BlueZ
 //! 5.83's Device1 `Disconnected` signal on top (op "disconnected").
 //! Without AMP_FAKE_BLUEZ or dbus-daemon the tests are skipped - unless
-//! AMP_REQUIRE_BLUEZ is set (the CI): then that is a failure, never a skip
-//! nobody sees.
+//! AMP_REQUIRE_BLUEZ or AMP_REQUIRE_FAKES is set (the CI): then that is a
+//! failure, never a skip nobody sees (the fake pactl likewise, fakes.rs).
 #![allow(dead_code)]
 
 use serde_json::{Value, json};
@@ -26,9 +26,12 @@ pub struct Bus {
 impl Bus {
     pub fn start() -> Option<Bus> {
         let bus = Bus::try_start();
+        let required = std::env::var_os("AMP_REQUIRE_BLUEZ").is_some()
+            || std::env::var_os("AMP_REQUIRE_FAKES").is_some();
         assert!(
-            bus.is_some() || std::env::var_os("AMP_REQUIRE_BLUEZ").is_none(),
-            "AMP_REQUIRE_BLUEZ is set, but AMP_FAKE_BLUEZ is not or dbus-daemon cannot be run"
+            bus.is_some() || !required,
+            "AMP_REQUIRE_FAKES / AMP_REQUIRE_BLUEZ is set, but AMP_FAKE_BLUEZ is not or \
+             dbus-daemon cannot be run"
         );
         bus
     }

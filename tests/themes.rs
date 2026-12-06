@@ -10,6 +10,9 @@
 #[path = "support/player.rs"]
 mod player;
 
+#[path = "support/fakes.rs"]
+mod fakes;
+
 #[cfg(target_os = "linux")]
 #[path = "support/bluez.rs"]
 mod bluez;
@@ -215,7 +218,7 @@ fn fakes(_dir: &Path) -> Option<()> {
 /// Mixer and Bluetooth tabs have something to show.
 #[cfg(target_os = "linux")]
 fn fakes(dir: &Path) -> Option<bluez::Bus> {
-    let pactl = std::env::var_os("AMP_FAKE_PACTL").map(PathBuf::from)?;
+    let pactl = fakes::pactl()?;
     let mut bus = bluez::Bus::start()?;
     let code = format!(
         "import sys; sys.path.insert(0, {:?}); import fake_pactl; from pathlib import Path; fake_pactl.install(Path({:?}))",

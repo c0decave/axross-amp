@@ -11,6 +11,9 @@
 #[path = "support/player.rs"]
 mod player;
 
+#[path = "support/fakes.rs"]
+mod fakes;
+
 use axross_amp::app::{App, Setup};
 use axross_amp::display::Monitor;
 use egui_kittest::Harness;
@@ -182,7 +185,7 @@ fn the_display_view_opens_again_where_it_was() {
 #[test]
 fn the_sound_goes_to_the_display_and_comes_back() {
     let _one = PACTL.lock().unwrap_or_else(|e| e.into_inner());
-    let Some(script) = std::env::var_os("AMP_FAKE_PACTL").map(PathBuf::from) else {
+    let Some(script) = fakes::pactl() else {
         eprintln!("AMP_FAKE_PACTL not set: skipped");
         return;
     };
@@ -257,7 +260,7 @@ fn not_held(held: std::time::Duration) -> bool {
 /// switched to it (`swaps`: the switch makes the HDMI sink, as on a real
 /// card; else no sink ever comes). The environment set for it.
 fn hda_card(dir: &Path, swaps: bool) -> Option<PathBuf> {
-    let script = std::env::var_os("AMP_FAKE_PACTL").map(PathBuf::from)?;
+    let script = fakes::pactl()?;
     let python = std::env::var("AMP_PYTHON").unwrap_or_else(|_| "python3".into());
     let fake_dir = script.parent().unwrap().to_owned();
     let code = format!(

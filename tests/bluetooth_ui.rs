@@ -9,6 +9,9 @@
 #[path = "support/scratch.rs"]
 mod scratch;
 
+#[path = "support/fakes.rs"]
+mod fakes;
+
 #[path = "support/bluez.rs"]
 mod bluez;
 
@@ -41,7 +44,7 @@ const A2DP: &str = "0000110b-0000-1000-8000-00805f9b34fb";
 
 #[test]
 fn the_bluetooth_tab_pairs_connects_and_makes_a_headset_the_output() {
-    let Some(pactl) = std::env::var_os("AMP_FAKE_PACTL").map(PathBuf::from) else {
+    let Some(pactl) = fakes::pactl() else {
         eprintln!("AMP_FAKE_PACTL not set: skipped");
         return;
     };

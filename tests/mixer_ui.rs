@@ -5,6 +5,9 @@
 #[path = "support/scratch.rs"]
 mod scratch;
 
+#[path = "support/fakes.rs"]
+mod fakes;
+
 use axross_amp::app::{App, Tab};
 use egui_kittest::Harness;
 use egui_kittest::kittest::Queryable;
@@ -12,7 +15,7 @@ use std::path::PathBuf;
 
 #[test]
 fn the_mixer_tab_shows_the_sound_server_and_acts() {
-    let Some(script) = std::env::var_os("AMP_FAKE_PACTL").map(PathBuf::from) else {
+    let Some(script) = fakes::pactl() else {
         eprintln!("AMP_FAKE_PACTL not set: skipped");
         return;
     };

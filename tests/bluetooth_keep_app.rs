@@ -10,6 +10,9 @@
 #[path = "support/bluez.rs"]
 mod bluez;
 
+#[path = "support/fakes.rs"]
+mod fakes;
+
 #[path = "support/player.rs"]
 mod player;
 
@@ -234,7 +237,7 @@ fn a_kept_device_never_holds_up_the_window_and_holds_the_output_only_while_kept(
 /// axross's fake pactl in `dir` (AMP_FAKE_PACTL; AMP_PYTHON with it): the
 /// state file and the log, or None without it.
 fn install_pactl(dir: &std::path::Path) -> Option<(std::path::PathBuf, std::path::PathBuf)> {
-    let script = std::path::PathBuf::from(std::env::var_os("AMP_FAKE_PACTL")?);
+    let script = fakes::pactl()?;
     let python = std::env::var("AMP_PYTHON").unwrap_or_else(|_| "python3".into());
     let code = format!(
         "import sys; sys.path.insert(0, {:?}); import fake_pactl; from pathlib import Path; \
