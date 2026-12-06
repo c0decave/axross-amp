@@ -133,6 +133,19 @@ pub fn make_private_dir(dir: &Path) -> std::io::Result<()> {
     }
 }
 
+/// [`make_private_dir`] for the folder this one is in, then for this one:
+/// a folder kept under a base of the player's (`axross-amp/covers`,
+/// `axross-amp/update`) is used only when the base is the user's own and
+/// closed to others too - a base another user made first, under the shared
+/// temporary folder, is refused although the folder in it would be the
+/// user's (they could move it away and put a link in its place).
+pub fn make_private_subdir(dir: &Path) -> std::io::Result<()> {
+    if let Some(base) = dir.parent().filter(|p| !p.as_os_str().is_empty()) {
+        make_private_dir(base)?;
+    }
+    make_private_dir(dir)
+}
+
 #[cfg(all(test, unix))]
 mod tests {
     use super::*;
@@ -181,6 +194,29 @@ mod tests {
         std::fs::create_dir(&theirs).unwrap();
         if std::os::unix::fs::chown(&theirs, Some(65534), Some(65534)).is_ok() {
             assert!(make_private_dir(&theirs).is_err());
+        }
+    }
+
+    /// A folder under a base: the base is checked and closed to others
+    /// too, and one of another user's is refused (review 0.17.3, L2).
+    #[test]
+    fn a_folder_under_a_base_needs_the_base_private_too() {
+        let s = Scratch::new("private-sub");
+        let base = s.join("axross-amp-1");
+        std::fs::create_dir(&base).unwrap();
+        std::fs::set_permissions(&base, std::fs::Permissions::from_mode(0o777)).unwrap();
+        make_private_subdir(&base.join("covers")).unwrap();
+        assert_eq!(mode(&base), 0o700);
+        assert_eq!(mode(&base.join("covers")), 0o700);
+        // (a base of another user's: only where a folder can be given away)
+        let theirs = s.join("axross-amp-2");
+        std::fs::create_dir(&theirs).unwrap();
+        std::fs::set_permissions(&theirs, std::fs::Permissions::from_mode(0o777)).unwrap();
+        if std::os::unix::fs::chown(&theirs, Some(65534), Some(65534)).is_ok() {
+            assert!(make_private_subdir(&theirs.join("covers")).is_err());
+            assert!(!theirs.join("covers").exists());
+        } else {
+            eprintln!("SKIPPED: a folder cannot be given to another user here");
         }
     }
 

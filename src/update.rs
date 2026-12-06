@@ -882,12 +882,7 @@ pub fn download(
     // (the cache folder and the one it is in the user's own, no link in
     // their place - made so, or refused when another user's: nothing in it
     // is used or written then)
-    let private_cache = || {
-        cache
-            .parent()
-            .map_or(Ok(()), crate::private_dir::make_private_dir)
-            .and_then(|()| crate::private_dir::make_private_dir(cache))
-    };
+    let private_cache = || crate::private_dir::make_private_subdir(cache);
     // (the folder cannot be written and the checked file is in the cache
     // already: kept, not fetched again at every start - review 16, M5)
     let cached = cache.join(&name);

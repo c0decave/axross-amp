@@ -1184,11 +1184,12 @@ pub fn cache_dir() -> std::path::PathBuf {
 
 /// A cover from the disk (`dir`), or made and written there (the newest
 /// [`DISK_KEPT`] kept). Only in a folder of the user's own, closed to
-/// others and no link of another user's: else made and not kept (what
+/// others and no link of another user's - and so the folder it is in
+/// (`axross-amp`): else made and not kept (what
 /// another user put there is never read, nothing written through their
 /// link).
 pub fn art_cached(dir: &std::path::Path, preset: usize, seed: u64) -> crate::engine::Art {
-    if crate::private_dir::make_private_dir(dir).is_err() {
+    if crate::private_dir::make_private_subdir(dir).is_err() {
         return art(preset, seed);
     }
     let name = |side: u32| dir.join(format!("v{VERSION}-{preset:03}-{seed:016x}-{side}.png"));

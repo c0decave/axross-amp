@@ -455,7 +455,16 @@ impl Updater {
                 if let Some(folder) = self.install.target.parent() {
                     update::cleanup_downloads(folder);
                 }
-                update::cleanup_downloads(&update::cache_dir());
+                // (the cache only where it and its base are the user's own,
+                // closed to others - nothing removed in another user's)
+                let cache = update::cache_dir();
+                let own = |p: &std::path::Path| {
+                    std::fs::symlink_metadata(p)
+                        .is_ok_and(|m| m.is_dir() && crate::private_dir::own(&m))
+                };
+                if own(&cache) && cache.parent().is_some_and(own) {
+                    update::cleanup_downloads(&cache);
+                }
             }
         }
         if !self.cleaned {
