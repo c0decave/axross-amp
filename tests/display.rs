@@ -19,7 +19,9 @@ use axross_amp::display::Monitor;
 use egui_kittest::Harness;
 use egui_kittest::kittest::Queryable;
 use player::{Scratch, settle, until, write_chord};
-use std::path::{Path, PathBuf};
+use std::path::Path;
+#[cfg(unix)]
+use std::path::PathBuf;
 
 fn window(dir: &Path, args: Vec<String>) -> Harness<'static, App> {
     let setup = Setup {

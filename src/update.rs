@@ -715,11 +715,10 @@ pub fn verify_signature(data: &[u8], signature: &[u8], keys: &[[u8; 32]]) -> Res
     }
     let usable: Vec<&[u8; 32]> = keys.iter().filter(|k| !weak_key(k)).collect();
     if usable.is_empty() {
-        return Err(
-            "no usable release key is pinned (an all-zero, small-order or \
-             non-canonical key is none)"
-                .into(),
-        );
+        return Err(format!(
+            "{SUMS_NAME} is not signed with a usable release key: none is pinned \
+             (an all-zero, small-order or non-canonical key is none)"
+        ));
     }
     let ok = usable.iter().any(|key| {
         ring::signature::UnparsedPublicKey::new(&ring::signature::ED25519, key)

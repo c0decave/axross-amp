@@ -1296,7 +1296,10 @@ fn a_forged_signature_for_each_weak_key_is_refused() {
             ring_takes.push(id);
         }
         let alone = verify_signature(sums, &sig, &[key]).unwrap_err();
-        assert!(alone.contains("no usable release key"), "{id}: {alone}");
+        assert!(
+            alone.contains("not signed with a usable release key"),
+            "{id}: {alone}"
+        );
         assert!(
             verify_signature(sums, &sig, &[key, public(&real)]).is_err(),
             "{id}"
