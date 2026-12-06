@@ -4,6 +4,51 @@ axross-amp is axross's Media Player as a program of its own, in Rust. The
 versions before 0.14.0 were not published; they are listed so the history
 reads whole.
 
+## 0.17.3 - unreleased
+
+Fixes from the comparison with axross-files-matrix and axross (the
+shared-libraries analysis of 2026-12-06): hardening that had reached the
+sister projects only, and the Bluetooth tests run in the CI.
+
+### Fixed
+- **No folder of the shared temporary directory any more.** Where the
+  system names no cache folder (no home), the background start's log, the
+  update's download and the covers' cache went to the temporary
+  directory's `axross-amp` folder - one every user may make first, or put a
+  link in place of, and so read the log, write through the link or leave a
+  file there for the updater. They now go to a folder of the user's own:
+  `$XDG_RUNTIME_DIR/axross-amp` where that is the user's own folder, else
+  `axross-amp-<uid>` in the temporary directory. Each folder is made 0700
+  (one made before is closed to others), refused when it belongs to
+  another user or when a link of another user's or a file stands in its
+  place; the log is opened 0600 and never through a link. A refused folder
+  is not used: the player starts in the foreground and says why, the
+  update says where it failed, covers are made and not kept. (A kept
+  update in the cache is only used from such a folder too.) Ported from
+  axross-files-matrix.
+- **The updater skips an all-zero key**: the placeholder key verifies
+  nothing, as in axross-files-matrix and axross-android-buddy (not
+  exploitable with the real key pinned: a defence the others had).
+- **The release's text** (its notes, a tag or host in a message) has every
+  invisible and bidi character taken out - the Arabic letter mark, the word
+  joiner, the line and paragraph separators, tags, variation selectors,
+  the Hangul fillers - not only some of the bidi controls; the same set as
+  axross-files-matrix's.
+- **`scripts/third_party_licenses.py` gives the same list on every OS**:
+  each crate's licence files sorted and named with "/" (on Windows the
+  order and the names differed), cargo's answer read as UTF-8, and form
+  feeds (page breaks of old licence texts) left out of
+  `THIRD_PARTY_LICENSES.md`.
+
+### Tests
+- **The Bluetooth integration tests run in the CI** (Linux) for the first
+  time: axross's fake BlueZ and fake pactl are copied into `tests/support/`
+  (unchanged, from axross v0.15.187; `tests/support/VENDORED` names the
+  source and each copy's SHA-256, a test checks them), the CI installs
+  dbus-daemon and Ubuntu's python3-jeepney and sets `AMP_FAKE_BLUEZ`,
+  `AMP_FAKE_PACTL` and `AMP_REQUIRE_BLUEZ` - with that set, a missing fake or
+  dbus-daemon fails the tests instead of skipping them.
+
 ## 0.17.2 - 2026-12-04
 
 A speaker or headset that stays connected and awake - *Keep connected* in
