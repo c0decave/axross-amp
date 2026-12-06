@@ -81,7 +81,8 @@ def texts(package):
     if package.get("license_file"):
         own = top / package["license_file"]
         if own.is_file() and all(f != package["license_file"] for f, _ in found):
-            found.append((package["license_file"], own.read_text(encoding="utf-8", errors="replace").strip() + "\n"))
+            text = own.read_text(encoding="utf-8", errors="replace").replace("\f", "")
+            found.append((Path(package["license_file"]).as_posix(), text.strip() + "\n"))
     return found
 
 

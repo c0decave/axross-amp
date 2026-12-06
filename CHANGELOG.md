@@ -21,14 +21,21 @@ sister projects only, and the Bluetooth tests run in the CI.
   `axross-amp-<uid>` in the temporary directory. Each folder is made 0700
   (one made before is closed to others), refused when it belongs to
   another user or when a link of another user's or a file stands in its
-  place; the log is opened 0600 and never through a link. A refused folder
-  is not used: the player starts in the foreground and says why, the
-  update says where it failed, covers are made and not kept. (A kept
-  update in the cache is only used from such a folder too.) Ported from
-  axross-files-matrix.
-- **The updater skips an all-zero key**: the placeholder key verifies
-  nothing, as in axross-files-matrix and axross-android-buddy (not
-  exploitable with the real key pinned: a defence the others had).
+  place; the log is opened 0600 and never through a link. The covers' and
+  the update's folders are used only when the `axross-amp` folder they are
+  in passes the same check (one another user made first is refused for
+  them too), and old downloads are swept from the cache only when it and
+  that folder are the user's own. A refused folder is not used: the player
+  starts in the foreground and says why, the update says where it failed,
+  covers are made and not kept. (A kept update in the cache is only used
+  from such a folder too.) Ported from axross-files-matrix.
+- **The updater skips every weak key**, as the shared release spec (R6)
+  says: a point of small order whatever its sign bit (the all-zero
+  placeholder among them) or a non-canonical encoding (y >= 2^255 - 19).
+  With such a key pinned anyone could make a signature ring accepts
+  (shown for 12 of the spec's 13 forgeries); none is pinned, so this was
+  not exploitable - a defence for a fork or a placeholder edit. With no
+  usable key left the update says so.
 - **The release's text** (its notes, a tag or host in a message) has every
   invisible and bidi character taken out - the Arabic letter mark, the word
   joiner, the line and paragraph separators, tags, variation selectors,
@@ -38,7 +45,7 @@ sister projects only, and the Bluetooth tests run in the CI.
   each crate's licence files sorted and named with "/" (on Windows the
   order and the names differed), cargo's answer read as UTF-8, and form
   feeds (page breaks of old licence texts) left out of
-  `THIRD_PARTY_LICENSES.md`.
+  `THIRD_PARTY_LICENSES.md` - also from a crate's `license-file`.
 
 ### Tests
 - **The Bluetooth integration tests run in the CI** (Linux) for the first
@@ -46,8 +53,12 @@ sister projects only, and the Bluetooth tests run in the CI.
   (unchanged, from axross v0.15.187; `tests/support/VENDORED` names the
   source and each copy's SHA-256, a test checks them), the CI installs
   dbus-daemon and Ubuntu's python3-jeepney and sets `AMP_FAKE_BLUEZ`,
-  `AMP_FAKE_PACTL` and `AMP_REQUIRE_BLUEZ` - with that set, a missing fake or
-  dbus-daemon fails the tests instead of skipping them.
+  `AMP_FAKE_PACTL` and `AMP_REQUIRE_BLUEZ` - with that set (or
+  `AMP_REQUIRE_FAKES`), a fake BlueZ or fake pactl that is not named, a
+  fake BlueZ that does not start, or a missing dbus-daemon fails the tests
+  instead of skipping them.
+- The updater is tested against the shared release spec's forged
+  signatures, one for each weak key.
 
 ## 0.17.2 - 2026-12-04
 
