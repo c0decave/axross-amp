@@ -1,5 +1,6 @@
-"""axross's fake BlueZ (named by AMP_FAKE_BLUEZ) with what the player's
-Keep-connected tests need on top, without a copy of it:
+"""axross's fake BlueZ (named by AMP_FAKE_BLUEZ: the copy beside this file,
+fake_bluez.py - see VENDORED - or an axross checkout's) with what the
+player's Keep-connected tests need on top, without changing it:
 
 * ``disconnected`` path, reason - BlueZ 5.83's Device1 ``Disconnected``
   signal (``ss``: the reason, a message), then Connected false - BlueZ's own

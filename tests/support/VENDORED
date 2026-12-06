@@ -1,0 +1,14 @@
+# Test fakes copied unchanged from axross (https://github.com/c0decave/axross,
+# Apache-2.0 as this project, the same copyright holder; axross's NOTICE
+# applies to them). They were loaded from an axross checkout by path
+# (AMP_FAKE_BLUEZ, AMP_FAKE_PACTL); kept here, the CI runs the Bluetooth
+# tests with them.
+#
+# To take a newer one: copy axross's file over the copy here, unchanged, and
+# write its SHA-256 and axross's tag and commit below. tests/release_files.rs
+# checks each copy against its line (a copy edited here fails: changes go to
+# axross first). amp's own additions are in fake_bluez_ext.py.
+#
+# sha256                                                            file           from axross
+9ed956e0c8196d567b1fa2d0945ff00bc27648ac8644323dc12b8c098699bac9  fake_bluez.py  tests/fake_bluez.py v0.15.187 e6c8426c41a4a28f390b8e720eb332ae32753689
+e21ef97265ced686bdc13c02866567384895b103259fdd92196d3b98dd2cc191  fake_pactl.py  tests/fake_pactl.py v0.15.187 e6c8426c41a4a28f390b8e720eb332ae32753689

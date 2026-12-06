@@ -1,3 +1,5 @@
 /target
 # a local build tool link of the sandbox (never part of the project)
 /ninja
+# (Python caches: the test fakes in tests/support are imported by the tests)
+__pycache__/

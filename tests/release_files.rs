@@ -436,3 +436,33 @@ Caused by:
     assert!(text.lines().all(|l| l.len() < 1100), "{text}");
     assert!(text.contains("30 tests failed"));
 }
+
+/// The test fakes copied from axross (tests/support/VENDORED) are axross's
+/// files unchanged: each one's SHA-256 the one written down with axross's
+/// commit (a copy edited here, or taken without its line, fails).
+#[test]
+fn the_fakes_from_axross_are_unchanged_copies() {
+    let support = Path::new(ROOT).join("tests/support");
+    let list = std::fs::read_to_string(support.join("VENDORED")).unwrap();
+    let mut seen = 0;
+    for line in list
+        .lines()
+        .filter(|l| !l.starts_with('#') && !l.trim().is_empty())
+    {
+        let mut fields = line.split_whitespace();
+        let (Some(sum), Some(file)) = (fields.next(), fields.next()) else {
+            panic!("VENDORED: {line:?} is no '<sha256> <file> ...' line");
+        };
+        // (a checkout that turned line ends to CRLF: axross's LF counted)
+        let bytes = std::fs::read(support.join(file)).unwrap();
+        let text = String::from_utf8(bytes).unwrap().replace("\r\n", "\n");
+        let digest = ring::digest::digest(&ring::digest::SHA256, text.as_bytes());
+        let hex: String = digest.as_ref().iter().map(|b| format!("{b:02x}")).collect();
+        assert_eq!(
+            hex, sum,
+            "tests/support/{file} is not the copy VENDORED names"
+        );
+        seen += 1;
+    }
+    assert_eq!(seen, 2, "VENDORED names fake_bluez.py and fake_pactl.py");
+}

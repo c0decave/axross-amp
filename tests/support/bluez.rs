@@ -1,7 +1,11 @@
 //! A private D-Bus with axross's fake BlueZ (`tests/fake_bluez.py` of
-//! axross, named by AMP_FAKE_BLUEZ; AMP_PYTHON: a Python with jeepney),
-//! run through `fake_bluez_ext.py` beside this file: the fake as it is, and
-//! BlueZ 5.83's Device1 `Disconnected` signal on top (op "disconnected").
+//! axross - its copy is `fake_bluez.py` beside this file, see `VENDORED` -
+//! named by AMP_FAKE_BLUEZ; AMP_PYTHON: a Python with jeepney), run through
+//! `fake_bluez_ext.py` beside this file: the fake as it is, and BlueZ
+//! 5.83's Device1 `Disconnected` signal on top (op "disconnected").
+//! Without AMP_FAKE_BLUEZ or dbus-daemon the tests are skipped - unless
+//! AMP_REQUIRE_BLUEZ is set (the CI): then that is a failure, never a skip
+//! nobody sees.
 #![allow(dead_code)]
 
 use serde_json::{Value, json};
@@ -21,6 +25,15 @@ pub struct Bus {
 
 impl Bus {
     pub fn start() -> Option<Bus> {
+        let bus = Bus::try_start();
+        assert!(
+            bus.is_some() || std::env::var_os("AMP_REQUIRE_BLUEZ").is_none(),
+            "AMP_REQUIRE_BLUEZ is set, but AMP_FAKE_BLUEZ is not or dbus-daemon cannot be run"
+        );
+        bus
+    }
+
+    fn try_start() -> Option<Bus> {
         let script = PathBuf::from(std::env::var_os("AMP_FAKE_BLUEZ")?);
         let python = std::env::var("AMP_PYTHON").unwrap_or_else(|_| "python3".into());
         // (one folder a bus: tests of one binary may each start their own)
