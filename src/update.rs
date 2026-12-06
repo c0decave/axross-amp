@@ -194,12 +194,34 @@ pub fn hex(bytes: &[u8]) -> String {
 /// bounded.
 pub fn clean_text(text: &str, max: usize) -> String {
     text.chars()
-        .filter(|c| {
-            (*c == '\n' || *c == '\t' || !c.is_control())
-                && !matches!(*c as u32, 0x200b..=0x200f | 0x202a..=0x202e | 0x2066..=0x2069 | 0xfeff)
-        })
+        .filter(|c| *c == '\n' || *c == '\t' || !invisible(*c))
         .take(max)
         .collect()
+}
+
+/// Whether `c` is not seen, or turns what follows it round: the control
+/// characters, the format characters (Unicode's Cf: the bidi marks,
+/// embeddings, overrides and isolates - the Arabic letter mark too - the
+/// zero-width ones, the word joiner, the invisible operators, the
+/// Mongolian vowel separator, tags...), the line and paragraph separators,
+/// the variation selectors and the Hangul fillers (blank letters). The
+/// same set as axross-files-matrix's `wire::invisible`: amp's list had
+/// only some of the bidi controls.
+fn invisible(c: char) -> bool {
+    c.is_control()
+        || matches!(
+            c as u32,
+            // Cf (Unicode 16)
+            0xad | 0x600..=0x605 | 0x61c | 0x6dd | 0x70f | 0x890..=0x891 | 0x8e2
+                | 0x180e | 0x200b..=0x200f | 0x202a..=0x202e | 0x2060..=0x2064
+                | 0x2066..=0x206f | 0xfeff | 0xfff9..=0xfffb | 0x110bd | 0x110cd
+                | 0x13430..=0x1343f | 0x1bca0..=0x1bca3 | 0x1d173..=0x1d17a | 0xe0001
+                | 0xe0020..=0xe007f
+                // line and paragraph separators, variation selectors
+                | 0x2028..=0x2029 | 0xfe00..=0xfe0f | 0xe0100..=0xe01ef
+                // blank letters: the Hangul fillers
+                | 0x115f..=0x1160 | 0x3164 | 0xffa0
+        )
 }
 
 /// The release from the API's answer (`releases/latest`). A file whose name
@@ -647,7 +669,8 @@ pub fn verify_signature(data: &[u8], signature: &[u8], keys: &[[u8; 32]]) -> Res
             signature.len()
         ));
     }
-    let ok = keys.iter().any(|key| {
+    // (the placeholder key - all zeros - verifies nothing)
+    let ok = keys.iter().filter(|k| **k != [0u8; 32]).any(|key| {
         ring::signature::UnparsedPublicKey::new(&ring::signature::ED25519, key)
             .verify(data, signature)
             .is_ok()

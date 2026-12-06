@@ -1132,6 +1132,29 @@ fn the_first_start_of_a_program_put_in_place_is_watched() {
     assert!(!first_start_of(&target).exists());
 }
 
+#[test]
+fn an_all_zero_key_verifies_nothing() {
+    // (signed by any key at all: never accepted against the zero key - the
+    // placeholder verifies nothing, as in axross-files-matrix and buddy)
+    let key = keypair();
+    let sig = key.sign(b"sums");
+    assert!(verify_signature(b"sums", sig.as_ref(), &[[0u8; 32]]).is_err());
+    assert!(verify_signature(b"sums", sig.as_ref(), &[[0u8; 32], public(&key)]).is_ok());
+    assert!(verify_signature(b"sums", sig.as_ref(), &[public(&key)]).is_ok());
+    assert!(TRUSTED_KEYS.iter().all(|k| *k != [0u8; 32]));
+}
+
+/// The release's text has every invisible and bidi character taken out -
+/// the Arabic letter mark, the word joiner, the line separator, tags - not
+/// only some of the bidi controls.
+#[test]
+fn the_release_text_has_no_invisible_characters_left() {
+    let text =
+        "a\u{61c}b\u{2060}c\u{2028}d\u{e0041}e\u{202e}f\u{2067}g\u{feff}h\u{ad}i\u{3164}j\n\tk";
+    assert_eq!(clean_text(text, 100), "abcdefghij\n\tk");
+    assert_eq!(clean_text("abc", 2), "ab");
+}
+
 /// Where the program's folder cannot be written, the download goes to the
 /// cache folder - made the user's own (0700), never through a link in its
 /// place (another user's, under the shared temporary folder).
