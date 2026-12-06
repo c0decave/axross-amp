@@ -1131,3 +1131,38 @@ fn the_first_start_of_a_program_put_in_place_is_watched() {
     assert_eq!(first_start(&target, Version(98, 0, 0)), FirstStart::None);
     assert!(!first_start_of(&target).exists());
 }
+
+/// Where the program's folder cannot be written, the download goes to the
+/// cache folder - made the user's own (0700), never through a link in its
+/// place (another user's, under the shared temporary folder).
+#[cfg(unix)]
+#[test]
+fn the_cache_folder_is_made_private_and_a_link_of_another_user_s_refused() {
+    use std::os::unix::fs::PermissionsExt;
+    let dir = Scratch::new("update-private-cache");
+    let github = FakeGitHub::default();
+    let key = keypair();
+    let release = release(&github, &key);
+    let install = detect("linux", "x86_64", &dir.join("gone/axross-amp"), None, None);
+    let cache = dir.join("cache/update");
+    let got = run(&release, &install, &github, &[public(&key)], &cache).unwrap();
+    assert!(!got.in_place);
+    let mode = |p: &Path| fs::metadata(p).unwrap().permissions().mode() & 0o777;
+    assert_eq!(mode(&cache), 0o700);
+    assert_eq!(mode(&dir.join("cache")), 0o700);
+    // a file in the cache folder's place: refused, nothing written there
+    let blocked = dir.join("blocked");
+    fs::write(&blocked, b"").unwrap();
+    assert!(run(&release, &install, &github, &[public(&key)], &blocked).is_err());
+    // a link of another user's in its place (where a link can be given away)
+    let elsewhere = dir.join("elsewhere");
+    fs::create_dir(&elsewhere).unwrap();
+    let link = dir.join("link");
+    std::os::unix::fs::symlink(&elsewhere, &link).unwrap();
+    if std::os::unix::fs::lchown(&link, Some(65534), Some(65534)).is_ok() {
+        assert!(run(&release, &install, &github, &[public(&key)], &link).is_err());
+        assert_eq!(fs::read_dir(&elsewhere).unwrap().count(), 0);
+    } else {
+        eprintln!("SKIPPED: a link cannot be given to another user here");
+    }
+}

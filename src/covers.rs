@@ -1171,17 +1171,26 @@ fn art_of(small: &image::RgbaImage, large: image::RgbaImage) -> crate::engine::A
     }
 }
 
-/// Where the covers are kept on disk.
+/// Where the covers are kept on disk (no cache folder: the user's own
+/// under the temporary one, never the shared `axross-amp` there).
 pub fn cache_dir() -> std::path::PathBuf {
     dirs::cache_dir()
-        .unwrap_or_else(std::env::temp_dir)
-        .join("axross-amp")
+        .map_or_else(
+            || crate::private_dir::private_temp("axross-amp"),
+            |d| d.join("axross-amp"),
+        )
         .join("covers")
 }
 
 /// A cover from the disk (`dir`), or made and written there (the newest
-/// [`DISK_KEPT`] kept).
+/// [`DISK_KEPT`] kept). Only in a folder of the user's own, closed to
+/// others and no link of another user's: else made and not kept (what
+/// another user put there is never read, nothing written through their
+/// link).
 pub fn art_cached(dir: &std::path::Path, preset: usize, seed: u64) -> crate::engine::Art {
+    if crate::private_dir::make_private_dir(dir).is_err() {
+        return art(preset, seed);
+    }
     let name = |side: u32| dir.join(format!("v{VERSION}-{preset:03}-{seed:016x}-{side}.png"));
     let read = |side: u32| {
         image::open(name(side))
@@ -1198,15 +1207,13 @@ pub fn art_cached(dir: &std::path::Path, preset: usize, seed: u64) -> crate::eng
         return art_of(&small, large);
     }
     let made = art(preset, seed);
-    if std::fs::create_dir_all(dir).is_ok() {
-        let _ = std::fs::write(name(SMALL), &made.png);
-        if let Some((w, h, rgba)) = &made.large
-            && let Some(img) = image::RgbaImage::from_raw(*w, *h, rgba.clone())
-        {
-            let _ = img.save(name(LARGE));
-        }
-        prune(dir);
+    let _ = std::fs::write(name(SMALL), &made.png);
+    if let Some((w, h, rgba)) = &made.large
+        && let Some(img) = image::RgbaImage::from_raw(*w, *h, rgba.clone())
+    {
+        let _ = img.save(name(LARGE));
     }
+    prune(dir);
     made
 }
 
@@ -1327,6 +1334,39 @@ mod tests {
             hit[preset_of(fnv(&i.to_le_bytes()))] = true;
         }
         assert!(hit.iter().all(|h| *h));
+    }
+
+    /// The covers' folder on disk is made the user's own (0700); a file
+    /// or a link of another user's in its place: the cover is made and
+    /// nothing is read from or written there.
+    #[cfg(unix)]
+    #[test]
+    fn covers_are_kept_only_in_a_folder_of_the_user_s_own() {
+        use std::os::unix::fs::PermissionsExt;
+        let s = crate::testdir::Scratch::new("covers-private");
+        let dir = s.join("covers");
+        let made = art_cached(&dir, 3, 42);
+        assert_eq!(
+            std::fs::metadata(&dir).unwrap().permissions().mode() & 0o777,
+            0o700
+        );
+        assert_eq!(std::fs::read_dir(&dir).unwrap().count(), 2);
+        // (read back, the same picture)
+        assert_eq!(art_cached(&dir, 3, 42).rgba, made.rgba);
+        // a file in the folder's place: made, not kept
+        let blocked = s.join("blocked");
+        std::fs::write(&blocked, b"").unwrap();
+        assert_eq!(art_cached(&blocked, 3, 42).rgba, made.rgba);
+        assert_eq!(std::fs::read(&blocked).unwrap(), b"");
+        // a link of another user's (where a link can be given away)
+        let elsewhere = s.join("elsewhere");
+        std::fs::create_dir(&elsewhere).unwrap();
+        let link = s.join("link");
+        std::os::unix::fs::symlink(&elsewhere, &link).unwrap();
+        if std::os::unix::fs::lchown(&link, Some(65534), Some(65534)).is_ok() {
+            let _ = art_cached(&link, 3, 42);
+            assert_eq!(std::fs::read_dir(&elsewhere).unwrap().count(), 0);
+        }
     }
 
     #[test]

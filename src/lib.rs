@@ -46,6 +46,7 @@ pub mod mpris;
 pub mod net;
 pub mod offload;
 pub mod playlist;
+pub mod private_dir;
 pub mod ring;
 pub mod saver;
 pub mod seektable;

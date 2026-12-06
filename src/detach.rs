@@ -35,11 +35,15 @@ pub(crate) const READY_FD: &str = "AXROSS_AMP_READY_FD";
 
 /// Where a detached player writes what it says: `~/.cache/axross-amp/
 /// axross-amp.log` (macOS: `~/Library/Caches/axross-amp/axross-amp.log`; or
-/// the temporary directory's).
+/// a folder of the user's own in the temporary directory).
 pub fn log_path() -> PathBuf {
+    // (no cache folder: the user's own under the temporary one - a log in
+    // a shared one could be a link another user put there)
     dirs::cache_dir()
-        .unwrap_or_else(std::env::temp_dir)
-        .join("axross-amp")
+        .map_or_else(
+            || crate::private_dir::private_temp("axross-amp"),
+            |d| d.join("axross-amp"),
+        )
         .join("axross-amp.log")
 }
 
@@ -91,15 +95,23 @@ pub fn signal_ready() {
 pub fn spawn(args: &[std::ffi::OsString]) -> Start {
     use std::io::Read;
     use std::os::fd::AsRawFd;
+    use std::os::unix::fs::OpenOptionsExt;
     use std::os::unix::process::CommandExt;
     let log = log_path();
-    if let Some(dir) = log.parent() {
-        let _ = std::fs::create_dir_all(dir);
-    }
-    let out = std::fs::OpenOptions::new()
-        .create(true)
-        .append(true)
-        .open(&log);
+    // (the user's own folder, the log only theirs, never through a link)
+    let private = log
+        .parent()
+        .is_none_or(|dir| crate::private_dir::make_private_dir(dir).is_ok());
+    let out = if private {
+        std::fs::OpenOptions::new()
+            .create(true)
+            .append(true)
+            .mode(0o600)
+            .custom_flags(libc::O_NOFOLLOW)
+            .open(&log)
+    } else {
+        Err(std::io::Error::from(std::io::ErrorKind::PermissionDenied))
+    };
     let Ok(out) = out else {
         crate::say!(
             "axross-amp: cannot write its log {} - started in the foreground",

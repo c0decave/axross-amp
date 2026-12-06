@@ -747,9 +747,12 @@ fn unique() -> String {
 
 /// The cache folder for a program that cannot be put in place.
 pub fn cache_dir() -> PathBuf {
+    // (no cache folder: the user's own under the temporary one)
     dirs::cache_dir()
-        .unwrap_or_else(std::env::temp_dir)
-        .join("axross-amp")
+        .map_or_else(
+            || crate::private_dir::private_temp("axross-amp"),
+            |d| d.join("axross-amp"),
+        )
         .join("update")
 }
 
@@ -802,10 +805,20 @@ pub fn download(
             asset.size
         ));
     }
+    // (the cache folder and the one it is in the user's own, no link in
+    // their place - made so, or refused when another user's: nothing in it
+    // is used or written then)
+    let private_cache = || {
+        cache
+            .parent()
+            .map_or(Ok(()), crate::private_dir::make_private_dir)
+            .and_then(|()| crate::private_dir::make_private_dir(cache))
+    };
     // (the folder cannot be written and the checked file is in the cache
     // already: kept, not fetched again at every start - review 16, M5)
     let cached = cache.join(&name);
     if install.unwritable().is_some()
+        && private_cache().is_ok()
         && fs::symlink_metadata(&cached).is_ok_and(|m| m.file_type().is_file())
         && sha256_of(&cached).is_ok_and(|d| d == expected)
     {
@@ -828,7 +841,9 @@ pub fn download(
     let (path, mut file, in_place) = match create_new(&folder.join(&temp_name)) {
         Ok(file) => (folder.join(&temp_name), file, true),
         Err(_) => {
-            fs::create_dir_all(cache).map_err(|e| format!("{}: {e}", cache.display()))?;
+            // (the download is run after its check: no one else may change
+            // it in between)
+            private_cache().map_err(|e| format!("{}: {e}", cache.display()))?;
             let path = cache.join(&temp_name);
             let file = create_new(&path).map_err(|e| format!("{}: {e}", path.display()))?;
             (path, file, false)
