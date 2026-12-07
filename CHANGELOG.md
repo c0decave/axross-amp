@@ -4,6 +4,20 @@ axross-amp is axross's Media Player as a program of its own, in Rust. The
 versions before 0.14.0 were not published; they are listed so the history
 reads whole.
 
+## Unreleased
+
+### Added
+- **Quit** in ⚙'s menu (its last entry, also in the picture's right-click
+  menu), with **Ctrl+Q** (⌘Q on macOS) on every tab and in the picture's
+  own windows - before, only the window's close button and MPRIS's Quit
+  ended the player. It closes the window the same way: the sound and the
+  card a display view took are put back, the state is kept. While an
+  update asked for in the Updates window is being downloaded, or the new
+  version's start is watched after *Restart now*, it asks first (*Keep
+  waiting* / *Quit now*) - and so do the window's close button and
+  MPRIS's Quit then; SIGTERM never asks. Q alone typed in a field stays a
+  letter.
+
 ## 0.17.3 - 2026-12-06
 
 Fixes from the comparison with axross-files-matrix and axross (the

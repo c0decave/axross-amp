@@ -91,7 +91,7 @@ axross-amp https://example.org/radio.mp3
 ```
 
 Space plays and pauses, V changes the face, D shows the pictures on another
-display, F11 is full screen. All keys and options: [Use](docs/README-extended.md#use).
+display, F11 is full screen, Ctrl+Q (or ⚙ → Quit) quits. All keys and options: [Use](docs/README-extended.md#use).
 
 **Graphics.** The window is drawn by the GPU through wgpu. With an integrated
 and a dedicated GPU, *Auto* takes the integrated one on a machine with a

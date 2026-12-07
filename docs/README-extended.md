@@ -180,6 +180,12 @@ them) are on a page of their own: [Known limitations](LIMITATIONS.md).
   of their own, the sound with them: [Show on display](DISPLAY.md).
 - **Themes** for the window (⚙ → Theme), twelve: [Themes](THEMES.md).
 - **Designs** for the window (⚙ → Design), ten: [Designs](DESIGNS.md).
+- **Quit** (⚙ → Quit, also in the picture's right-click menu; Ctrl+Q, ⌘Q on
+  macOS, on every tab): the window closes as by its close button - the sound
+  and the card a display view took put back, the state kept. While an
+  update asked for in the Updates window is being downloaded, or its new
+  version's start is watched after *Restart now*, it asks first (*Keep
+  waiting* / *Quit now*); so does the window's close button then.
 - **The window**: wider than 1240 points the player is a centred column
   1180 wide (Zen: 720). Text on the cover's colour (the chosen row, the buttons) is light
   or dark, whichever reads at 4.5 : 1 or more (WCAG 1.4.3) - tested over 144
@@ -300,6 +306,12 @@ Keys (on the Player tab, not while typing in a field):
 | Ctrl+↑ / ↓, Alt+↑ / ↓ | choose a track in the playlist; move it |
 | Enter, Delete | play the chosen track; remove it |
 | Ctrl+Z | undo the playlist's last change |
+
+On every tab, also while typing in a field (⌘ instead of Ctrl on macOS):
+
+| Key | |
+|---|---|
+| Ctrl+Q | quit - as ⚙ → Quit and the window's close button; asked first while an update is being downloaded or its start watched |
 
 A focused control keeps its own keys: with the volume (its slider, the
 rack's knob, the terminal's bar) or the position focused, the arrows move

@@ -328,6 +328,10 @@ pub struct App {
     intense_asked: bool,
     /// The Updates window and its check (src/update_ui.rs).
     updater: crate::update_ui::Updater,
+    /// Quit asked while an update is written or its start watched: the
+    /// question shown; and the answer "quit" given (the next close goes).
+    quit_ask: bool,
+    allow_quit: bool,
     reduced_motion: Arc<Mutex<Option<bool>>>,
     /// The desktop's light or dark, asked (winit says nothing on Linux);
     /// None where the window does not belong to a desktop (tests).
@@ -948,6 +952,8 @@ impl App {
             big_list: false,
             intense_asked: false,
             updater: crate::update_ui::Updater::default(),
+            quit_ask: false,
+            allow_quit: false,
             reduced_motion: desktop_reduced_motion(),
             // (watched only while followed: see update_theme)
             desktop_shade: None,
@@ -2676,6 +2682,7 @@ impl App {
     fn key_gate(&self, ctx: &egui::Context) -> KeyGate {
         let typing = ctx.text_edit_focused()
             || self.url_open
+            || self.quit_ask
             || matches!(self.dialog.state(), egui_file_dialog::DialogState::Open);
         let any = self.tab == Tab::Player && !typing;
         KeyGate {
@@ -2789,6 +2796,7 @@ impl App {
         let inner = self.details.is_some()
             || self.url_open
             || self.intense_asked
+            || self.quit_ask
             || self.updater.open
             || ui.ctx().memory(|m| m.focused().is_some());
         let entering = self
@@ -3294,6 +3302,10 @@ impl App {
             |ctx, _class| {
                 // (its own window, its own keys: review 16, M2)
                 drop_held_repeats(ctx);
+                // (Ctrl+Q / ⌘Q here too: the player quits)
+                if ctx.input_mut(|i| i.consume_shortcut(&quit_shortcut())) {
+                    self.request_quit(ctx);
+                }
                 if ctx.input(|i| i.viewport().close_requested()) {
                     close = true;
                 } else if ctx.input(|i| first_press(i, Key::Escape)) {
@@ -3350,6 +3362,10 @@ impl App {
             |ctx, _class| {
                 // (its own window, its own keys: review 16, M2)
                 drop_held_repeats(ctx);
+                // (Ctrl+Q / ⌘Q here too: the player quits)
+                if ctx.input_mut(|i| i.consume_shortcut(&quit_shortcut())) {
+                    self.request_quit(ctx);
+                }
                 // (Escape closes an open menu first, then full screen, then
                 // the window)
                 let escape = ctx.input(|i| first_press(i, Key::Escape))
@@ -3891,8 +3907,11 @@ impl App {
         // or 300 with two rows of them; by the window's height alone: the
         // menu from the picture is moved to where it fits, and its grid
         // must not change with its place. 300 always left a strip of the
-        // default window unused: review 19, L1)
-        let most = (window.height() - if room < 480.0 { 300.0 } else { 270.0 }).max(160.0);
+        // default window unused: review 19, L1; and Quit's row under them,
+        // QUIT_ROW more - taken from the grid's least height too: in the
+        // least window the grid scrolls a little more, the menu stays whole)
+        let most = (window.height() - QUIT_ROW - if room < 480.0 { 300.0 } else { 270.0 })
+            .max(160.0 - QUIT_ROW);
         // a row is a target of 24 points (the least of every control here;
         // review 18, M3: 16 - 18 before)
         const ROW: f32 = 24.0;
@@ -4135,6 +4154,24 @@ impl App {
                 self.submenu(ui, "Colours", most, Self::colours_menu);
                 self.submenu(ui, "Options", most, Self::options_menu);
             });
+        }
+        // (a row of its own: beside the submenus it made the menu wider
+        // than the least window)
+        ui.separator();
+        self.quit_entry(ui);
+    }
+
+    /// Quit, ⚙'s menu's last entry (Ctrl+Q / ⌘Q, as the desktop's
+    /// programs have it).
+    fn quit_entry(&mut self, ui: &mut Ui) {
+        let keys = ui.ctx().format_shortcut(&quit_shortcut());
+        if ui
+            .add(egui::Button::new("Quit").shortcut_text(keys))
+            .on_hover_text("Closes the player - asked first while an update is written")
+            .clicked()
+        {
+            ui.close();
+            self.request_quit(&ui.ctx().clone());
         }
     }
 
@@ -6884,6 +6921,92 @@ impl App {
             .unwrap_or(false)
     }
 
+    /// Quit (⚙'s menu - also the picture's -, Ctrl+Q / ⌘Q in every window
+    /// of the player): the main window closes as by its close button -
+    /// `on_exit` puts back the sound and the card a display view took and
+    /// keeps the state; the Bluetooth work and the engine end with the
+    /// program. While an update is written or its start watched, the
+    /// question comes first.
+    pub fn request_quit(&mut self, ctx: &egui::Context) {
+        if self.updater.quit_cuts_off().is_some() && !self.allow_quit {
+            self.ask_quit(ctx);
+        } else {
+            ctx.send_viewport_cmd_to(egui::ViewportId::ROOT, egui::ViewportCommand::Close);
+        }
+    }
+
+    /// The question before quitting, in the main window (brought up: it
+    /// may be minimised, or the key pressed in the picture's window).
+    fn ask_quit(&mut self, ctx: &egui::Context) {
+        self.quit_ask = true;
+        ctx.send_viewport_cmd_to(
+            egui::ViewportId::ROOT,
+            egui::ViewportCommand::Minimized(false),
+        );
+        ctx.send_viewport_cmd_to(egui::ViewportId::ROOT, egui::ViewportCommand::Focus);
+        ctx.request_repaint();
+    }
+
+    /// Whether the question before quitting is shown (tests).
+    #[doc(hidden)]
+    pub fn quit_asked(&self) -> bool {
+        self.quit_ask
+    }
+
+    /// A download asked for in the Updates window under way (tests).
+    #[doc(hidden)]
+    pub fn pretend_update_download(&mut self) {
+        self.updater.pretend_downloading();
+    }
+
+    /// "Quit now?" while an update is written: Keep waiting (the focus on
+    /// it: Enter or Escape keep the window), or Quit now.
+    fn quit_window(&mut self, ctx: &egui::Context) {
+        if !self.quit_ask {
+            return;
+        }
+        // (done meanwhile: nothing left to ask)
+        let Some(what) = self.updater.quit_cuts_off() else {
+            self.quit_ask = false;
+            return;
+        };
+        let mut answer = None;
+        egui::Modal::new(egui::Id::unique("quit-ask")).show(ctx, |ui| {
+            ui.set_max_width(380.0);
+            ui.label(
+                RichText::new("An update is under way")
+                    .font(bold(16.0))
+                    .color(th().warn),
+            );
+            ui.label(what);
+            ui.add_space(8.0);
+            ui.horizontal(|ui| {
+                let keep = ui.button("Keep waiting");
+                if ui.memory(|m| m.focused().is_none()) {
+                    keep.request_focus();
+                }
+                if keep.clicked() {
+                    answer = Some(false);
+                }
+                if ui.button("Quit now").clicked() {
+                    answer = Some(true);
+                }
+            });
+            if ui.input(|i| i.key_pressed(Key::Escape)) {
+                answer = Some(false);
+            }
+        });
+        match answer {
+            Some(true) => {
+                self.quit_ask = false;
+                self.allow_quit = true;
+                ctx.send_viewport_cmd_to(egui::ViewportId::ROOT, egui::ViewportCommand::Close);
+            }
+            Some(false) => self.quit_ask = false,
+            None => {}
+        }
+    }
+
     /// The photosensitivity warning, before the intense motion is used.
     fn intense_window(&mut self, ctx: &egui::Context) {
         if !self.intense_asked {
@@ -7027,6 +7150,22 @@ impl eframe::App for App {
             ctx.set_font_providers(vec![self.font_fallback.clone()]);
         }
         self.handle_events(ctx);
+        // Ctrl+Q (⌘Q on macOS): Quit, as ⚙'s menu's - on every tab, also
+        // from a text field (none of them takes Ctrl+Q; Q alone is typed)
+        if ctx.input_mut(|i| i.consume_shortcut(&quit_shortcut())) {
+            self.request_quit(ctx);
+        }
+        // the window's close (its button, the desktop, MPRIS's Quit) while
+        // an update is written or its start watched: asked first - a
+        // SIGTERM's never (a logout is not held up by a question)
+        if ctx.input(|i| i.viewport().close_requested())
+            && self.updater.quit_cuts_off().is_some()
+            && !self.allow_quit
+            && !ended_by_signal()
+        {
+            ctx.send_viewport_cmd(egui::ViewportCommand::CancelClose);
+            self.ask_quit(ctx);
+        }
         self.take_stand_ins(ctx);
         self.show_art(ctx);
         self.poll_adding();
@@ -7282,6 +7421,7 @@ impl App {
         }
         self.details_window(&ctx);
         self.file_dialog(&ctx);
+        self.quit_window(&ctx);
         if let Some((path, frames, written)) = self.stats.as_mut() {
             *frames += 1;
             if written.elapsed() > Duration::from_millis(250) {
@@ -7359,6 +7499,23 @@ extern "C" fn asked_to_end(_: libc::c_int) {
         // SAFETY: _exit is async-signal-safe
         unsafe { libc::_exit(130) };
     }
+}
+
+/// The height ⚙'s menu gives Quit's row, its line above it included.
+const QUIT_ROW: f32 = 36.0;
+
+/// Quit's keys: Ctrl+Q, ⌘Q on macOS.
+fn quit_shortcut() -> egui::KeyboardShortcut {
+    egui::KeyboardShortcut::new(egui::Modifiers::COMMAND, Key::Q)
+}
+
+/// Whether SIGTERM or SIGINT asked the program to end (its close then
+/// asks nothing).
+fn ended_by_signal() -> bool {
+    #[cfg(unix)]
+    return ASKED_TO_END.load(std::sync::atomic::Ordering::SeqCst);
+    #[cfg(not(unix))]
+    false
 }
 
 /// SIGTERM and SIGINT (a logout, `kill`, Ctrl+C in the terminal it runs in)

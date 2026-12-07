@@ -207,6 +207,12 @@ fn the_menu_of_every_face_is_whole_in_the_least_window() {
                     None => bad.push(format!("{what}: no {name}")),
                 }
             }
+            // (and Quit, the last entry - its keys in its name)
+            match h.query_by_label_contains("Quit").map(|n| n.rect()) {
+                Some(r) if screen.contains_rect(r.shrink(0.5)) => {}
+                Some(r) => bad.push(format!("{what}: Quit off the window at {r:?}")),
+                None => bad.push(format!("{what}: no Quit")),
+            }
             // Tab from the first row through every one: each seen whole
             // where it has the focus
             focus(&mut h, all[0].0);

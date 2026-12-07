@@ -70,6 +70,8 @@ pub struct Updater {
     frames: u32,
     /// The new program's window is up: this one closes.
     close: bool,
+    /// ... and nothing is left to watch: its close is no question.
+    handed_over: bool,
     /// The program in place was replaced while this one ran (said once).
     replaced: bool,
 }
@@ -125,6 +127,7 @@ impl Updater {
             started: std::time::Instant::now(),
             swept: false,
             close: false,
+            handed_over: false,
             source,
             last_check: None,
             auto: false,
@@ -218,6 +221,35 @@ impl Updater {
     #[doc(hidden)]
     pub fn closing(&self) -> bool {
         self.close
+    }
+
+    /// What quitting now would cut off - the window's close (Quit, Ctrl+Q,
+    /// its close button) asks first: a download asked for in the Updates
+    /// window, its progress shown there, or the new program's start still
+    /// watched after *Restart now*. None otherwise: a download in the
+    /// background by itself is no question (it comes again at the next
+    /// start; what is put in place is one rename).
+    pub fn quit_cuts_off(&self) -> Option<&'static str> {
+        match self.stage {
+            _ if self.handed_over => None,
+            Stage::Downloading(_) if !self.quiet => Some(
+                "An update is being downloaded and put in place. Quitting now stops it: \
+                 the program stays as it is, and the update can be downloaded again.",
+            ),
+            Stage::Restarting(_) => Some(
+                "The new version is starting. Quitting now stops watching its start: \
+                 should it fail, the old program is not put back by itself.",
+            ),
+            _ => None,
+        }
+    }
+
+    /// A download asked for in the Updates window under way (tests: the
+    /// question before quitting).
+    #[doc(hidden)]
+    pub fn pretend_downloading(&mut self) {
+        self.quiet = false;
+        self.stage = Stage::Downloading(Version::current());
     }
 
     /// What the start check found, once.
@@ -400,6 +432,7 @@ impl Updater {
             }
             Done::Restarted(Ok(())) => {
                 self.close = true;
+                self.handed_over = true;
                 return;
             }
             Done::Restarted(Err(e)) => Stage::Failed(e),
