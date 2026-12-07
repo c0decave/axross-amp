@@ -3907,11 +3907,18 @@ impl App {
         // or 300 with two rows of them; by the window's height alone: the
         // menu from the picture is moved to where it fits, and its grid
         // must not change with its place. 300 always left a strip of the
-        // default window unused: review 19, L1; and Quit's row under them,
-        // QUIT_ROW more - taken from the grid's least height too: in the
-        // least window the grid scrolls a little more, the menu stays whole)
-        let most = (window.height() - QUIT_ROW - if room < 480.0 { 300.0 } else { 270.0 })
-            .max(160.0 - QUIT_ROW);
+        // default window unused: review 19, L1. Where the submenus are in
+        // two rows, Quit's row under them: QUIT_ROW more, taken from the
+        // grid's least height too - in the least window the grid scrolls a
+        // little more, the menu stays whole. In one row Quit is at its
+        // end: the grid and the submenus stay where they were - a menu
+        // laid out otherwise read as more flashes as it came and went
+        // while themes were clicked in quick turn, tests/window_flash.rs)
+        let most = if room < 480.0 {
+            (window.height() - QUIT_ROW - 300.0).max(160.0 - QUIT_ROW)
+        } else {
+            (window.height() - 270.0).max(160.0)
+        };
         // a row is a target of 24 points (the least of every control here;
         // review 18, M3: 16 - 18 before)
         const ROW: f32 = 24.0;
@@ -4145,6 +4152,8 @@ impl App {
                 self.submenu(ui, "Theme", most, Self::theme_menu);
                 self.submenu(ui, "Colours", most, Self::colours_menu);
                 self.submenu(ui, "Options", most, Self::options_menu);
+                ui.separator();
+                self.quit_entry(ui);
             }
         });
         if narrow {
@@ -4154,11 +4163,11 @@ impl App {
                 self.submenu(ui, "Colours", most, Self::colours_menu);
                 self.submenu(ui, "Options", most, Self::options_menu);
             });
+            // (a row of its own: beside the submenus it made the menu
+            // wider than the least window)
+            ui.separator();
+            self.quit_entry(ui);
         }
-        // (a row of its own: beside the submenus it made the menu wider
-        // than the least window)
-        ui.separator();
-        self.quit_entry(ui);
     }
 
     /// Quit, ⚙'s menu's last entry (Ctrl+Q / ⌘Q, as the desktop's
