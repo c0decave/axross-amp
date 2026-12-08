@@ -112,7 +112,10 @@ jobs:
         run: |
           set -o pipefail
           PYTHON=$(command -v python3 || command -v python)
-          cargo test --no-fail-fast --lib --bins 2>&1 | tee target/test-output.log \
+          # (and on macOS the program's event loop as it is built: no menu
+          # item takes ⌘Q from the window - tests/macos_menu.rs, empty
+          # elsewhere)
+          cargo test --no-fail-fast --lib --bins --test macos_menu 2>&1 | tee target/test-output.log \
             || { "$PYTHON" scripts/test_failures.py target/test-output.log; exit 1; }
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         if: failure()
