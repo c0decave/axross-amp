@@ -228,7 +228,8 @@ impl Updater {
     /// window, its progress shown there, or the new program's start still
     /// watched after *Restart now*. None otherwise: a download in the
     /// background by itself is no question (it comes again at the next
-    /// start; what is put in place is one rename).
+    /// start; putting it in place is one rename on Linux and macOS, two on
+    /// Windows - the old one aside first, a moment's work).
     pub fn quit_cuts_off(&self) -> Option<&'static str> {
         match self.stage {
             _ if self.handed_over => None,
@@ -250,6 +251,24 @@ impl Updater {
     pub fn pretend_downloading(&mut self) {
         self.quiet = false;
         self.stage = Stage::Downloading(Version::current());
+    }
+
+    /// The new version's start watched after *Restart now* (tests).
+    #[doc(hidden)]
+    pub fn pretend_restarting(&mut self) {
+        let here = std::env::temp_dir().join("axross-amp-restart-test");
+        self.stage = Stage::Restarting(Installed {
+            path: here.clone(),
+            previous: here,
+            sha256: [0; 32],
+            version: Version::current(),
+        });
+    }
+
+    /// Nothing under way (tests: an update's work over).
+    #[doc(hidden)]
+    pub fn pretend_idle(&mut self) {
+        self.stage = Stage::Idle;
     }
 
     /// What the start check found, once.
@@ -676,4 +695,25 @@ fn mode_choice(ui: &mut Ui, mode: &mut UpdateMode) -> bool {
         }
     }
     changed
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    /// *Restart now*'s new program up: its own close of this window is no
+    /// question (review of quit-menu, M3) - and before it, the watch is.
+    #[test]
+    fn the_restart_handed_over_cuts_nothing_off() {
+        let ctx = egui::Context::default();
+        let mut u = Updater::default();
+        u.pretend_restarting();
+        assert!(u.quit_cuts_off().is_some(), "the watched start asks first");
+        let (tx, rx) = channel();
+        u.rx = Some(rx);
+        tx.send(Done::Restarted(Ok(()))).unwrap();
+        u.poll(&ctx);
+        assert!(u.closing(), "the window is to close");
+        assert!(u.quit_cuts_off().is_none(), "its close was held");
+    }
 }

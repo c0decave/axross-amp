@@ -332,6 +332,9 @@ pub struct App {
     /// question shown; and the answer "quit" given (the next close goes).
     quit_ask: bool,
     allow_quit: bool,
+    /// ⚙'s menu had Quit at the end of the submenus' row the last time it
+    /// was laid out (not a row of its own): the grid's height for it.
+    quit_inline: bool,
     reduced_motion: Arc<Mutex<Option<bool>>>,
     /// The desktop's light or dark, asked (winit says nothing on Linux);
     /// None where the window does not belong to a desktop (tests).
@@ -790,6 +793,10 @@ impl App {
     /// The app with its state in `setup.config_dir`.
     pub fn with_setup(cc: &eframe::CreationContext<'_>, args: Vec<String>, setup: Setup) -> Self {
         style(&cc.egui_ctx);
+        // (egui's own Quit keys off: Ctrl+Q - with Shift or Alt as well -
+        // closed the window there, past the player's question and its
+        // exact keys; Quit's keys are the player's: `take_quit_keys`)
+        cc.egui_ctx.options_mut(|o| o.quit_shortcuts.clear());
         let ctx = cc.egui_ctx.clone();
         let wake = move || ctx.request_repaint();
         let engine = if setup.headless_audio {
@@ -954,6 +961,7 @@ impl App {
             updater: crate::update_ui::Updater::default(),
             quit_ask: false,
             allow_quit: false,
+            quit_inline: true,
             reduced_motion: desktop_reduced_motion(),
             // (watched only while followed: see update_theme)
             desktop_shade: None,
@@ -3303,9 +3311,7 @@ impl App {
                 // (its own window, its own keys: review 16, M2)
                 drop_held_repeats(ctx);
                 // (Ctrl+Q / ⌘Q here too: the player quits)
-                if ctx.input_mut(|i| i.consume_shortcut(&quit_shortcut())) {
-                    self.request_quit(ctx);
-                }
+                self.side_window_quit(ctx);
                 if ctx.input(|i| i.viewport().close_requested()) {
                     close = true;
                 } else if ctx.input(|i| first_press(i, Key::Escape)) {
@@ -3363,9 +3369,7 @@ impl App {
                 // (its own window, its own keys: review 16, M2)
                 drop_held_repeats(ctx);
                 // (Ctrl+Q / ⌘Q here too: the player quits)
-                if ctx.input_mut(|i| i.consume_shortcut(&quit_shortcut())) {
-                    self.request_quit(ctx);
-                }
+                self.side_window_quit(ctx);
                 // (Escape closes an open menu first, then full screen, then
                 // the window)
                 let escape = ctx.input(|i| first_press(i, Key::Escape))
@@ -3653,6 +3657,25 @@ impl App {
                     self.layout(ui.ctx(), Change::Tab(tab));
                 }
             }
+            // Quit at the row's right end where ⚙'s menu is not: the Mixer
+            // and Bluetooth tabs (on a desktop without window decorations
+            // Ctrl+Q was their only way out: review of quit-menu, M1) - a
+            // button no taller than the tabs, the bar's height the same on
+            // every tab
+            if self.tab != Tab::Player {
+                layouts::right_aligned(ui, egui::Id::unique("tab-quit"), |ui| {
+                    let keys = ui.ctx().format_shortcut(&quit_shortcut());
+                    if ui
+                        .add(egui::Button::new("Quit"))
+                        .on_hover_text(format!(
+                            "Close the player ({keys}) - asked first while an update is written"
+                        ))
+                        .clicked()
+                    {
+                        self.request_quit(&ui.ctx().clone());
+                    }
+                });
+            }
         });
         if self.tab != Tab::Player {
             return;
@@ -3911,11 +3934,16 @@ impl App {
         // two rows, Quit's row under them: QUIT_ROW more, taken from the
         // grid's least height too - in the least window the grid scrolls a
         // little more, the menu stays whole. In one row Quit is at its
-        // end: the grid and the submenus stay where they were - a menu
-        // laid out otherwise read as more flashes as it came and went
-        // while themes were clicked in quick turn, tests/window_flash.rs)
+        // end where it fits: the grid and the submenus stay where they
+        // were - a menu laid out otherwise read as more flashes as it came
+        // and went while themes were clicked in quick turn,
+        // tests/window_flash.rs; where it does not fit (516 - 615 points,
+        // by the design: review of quit-menu, H1) a row of its own too, as
+        // the last frame measured it)
         let most = if room < 480.0 {
             (window.height() - QUIT_ROW - 300.0).max(160.0 - QUIT_ROW)
+        } else if !self.quit_inline {
+            (window.height() - QUIT_ROW - 270.0).max(160.0 - QUIT_ROW)
         } else {
             (window.height() - 270.0).max(160.0)
         };
@@ -4145,17 +4173,36 @@ impl App {
         let narrow = room < 480.0;
         let tall = ui.spacing().interact_size.y.max(24.0);
         let most = Self::submenu_room(ui, ui.cursor().top(), tall);
+        let mut inline = false;
         ui.horizontal(|ui| {
+            let start = ui.cursor().left();
             self.submenu(ui, "Show on display", most, Self::display_menu);
             self.submenu(ui, "Design", most, Self::design_menu);
             if !narrow {
                 self.submenu(ui, "Theme", most, Self::theme_menu);
                 self.submenu(ui, "Colours", most, Self::colours_menu);
                 self.submenu(ui, "Options", most, Self::options_menu);
+                // (Quit at the row's end where it fits in the window, a
+                // little apart from Options - a click that misses Options
+                // quits at once: review of quit-menu, L3)
+                let used = ui.cursor().left() - start;
+                inline = used + Self::quit_width(ui) <= room;
+                if inline {
+                    ui.add_space(QUIT_GAP);
+                    ui.separator();
+                    self.quit_entry(ui);
+                }
+            }
+        });
+        if !narrow {
+            if !inline {
+                // (a row of its own: at the row's end it lay past the
+                // window's edge)
                 ui.separator();
                 self.quit_entry(ui);
             }
-        });
+            self.quit_inline = inline;
+        }
         if narrow {
             let most = Self::submenu_room(ui, ui.cursor().top(), tall);
             ui.horizontal(|ui| {
@@ -4168,6 +4215,29 @@ impl App {
             ui.separator();
             self.quit_entry(ui);
         }
+    }
+
+    /// What Quit takes at the end of the submenus' row: its gap, its line,
+    /// its words and keys, a button's padding - and a few points to spare.
+    fn quit_width(ui: &Ui) -> f32 {
+        let font = egui::TextStyle::Button.resolve(ui.style());
+        let width = |text: String| {
+            ui.painter()
+                .layout_no_wrap(text, font.clone(), Color32::WHITE)
+                .size()
+                .x
+        };
+        let s = ui.spacing();
+        let keys = ui.ctx().format_shortcut(&quit_shortcut());
+        QUIT_GAP
+            + 2.0 * s.item_spacing.x
+            + 1.0
+            + width("Quit".into())
+            + s.item_spacing.x
+            + width(keys)
+            + 2.0 * s.button_padding.x
+            + s.item_spacing.x
+            + 8.0
     }
 
     /// Quit, ⚙'s menu's last entry (Ctrl+Q / ⌘Q, as the desktop's
@@ -5530,7 +5600,8 @@ impl App {
                     ctx.send_viewport_cmd(egui::ViewportCommand::Minimized(false));
                     ctx.send_viewport_cmd(egui::ViewportCommand::Focus);
                 }
-                Request::Quit => ctx.send_viewport_cmd(egui::ViewportCommand::Close),
+                // (as Quit: asked first while an update is written)
+                Request::Quit => self.request_quit(ctx),
             }
         }
         let snapshot = self.mpris_snapshot();
@@ -6956,6 +7027,18 @@ impl App {
         ctx.request_repaint();
     }
 
+    /// Ctrl+Q / ⌘Q in the picture's own windows (the display view, the
+    /// detached picture): they have keys of their own, the main window's
+    /// `logic` does not see them; whether it was pressed.
+    #[doc(hidden)]
+    pub fn side_window_quit(&mut self, ctx: &egui::Context) -> bool {
+        let pressed = ctx.input_mut(take_quit_keys);
+        if pressed {
+            self.request_quit(ctx);
+        }
+        pressed
+    }
+
     /// Whether the question before quitting is shown (tests).
     #[doc(hidden)]
     pub fn quit_asked(&self) -> bool {
@@ -6968,15 +7051,31 @@ impl App {
         self.updater.pretend_downloading();
     }
 
+    /// The new version's start watched after *Restart now* (tests).
+    #[doc(hidden)]
+    pub fn pretend_restart_watch(&mut self) {
+        self.updater.pretend_restarting();
+    }
+
+    /// The update's work over (done, failed): nothing left to cut off
+    /// (tests).
+    #[doc(hidden)]
+    pub fn pretend_update_over(&mut self) {
+        self.updater.pretend_idle();
+    }
+
     /// "Quit now?" while an update is written: Keep waiting (the focus on
     /// it: Enter or Escape keep the window), or Quit now.
     fn quit_window(&mut self, ctx: &egui::Context) {
         if !self.quit_ask {
             return;
         }
-        // (done meanwhile: nothing left to ask)
+        // (the update over meanwhile - done or failed - while the question
+        // stood: nothing is cut off any more, and the quit asked for goes
+        // on - never dropped: review of quit-menu, L2)
         let Some(what) = self.updater.quit_cuts_off() else {
             self.quit_ask = false;
+            ctx.send_viewport_cmd_to(egui::ViewportId::ROOT, egui::ViewportCommand::Close);
             return;
         };
         let mut answer = None;
@@ -7161,7 +7260,7 @@ impl eframe::App for App {
         self.handle_events(ctx);
         // Ctrl+Q (⌘Q on macOS): Quit, as ⚙'s menu's - on every tab, also
         // from a text field (none of them takes Ctrl+Q; Q alone is typed)
-        if ctx.input_mut(|i| i.consume_shortcut(&quit_shortcut())) {
+        if ctx.input_mut(take_quit_keys) {
             self.request_quit(ctx);
         }
         // the window's close (its button, the desktop, MPRIS's Quit) while
@@ -7513,9 +7612,30 @@ extern "C" fn asked_to_end(_: libc::c_int) {
 /// The height ⚙'s menu gives Quit's row, its line above it included.
 const QUIT_ROW: f32 = 36.0;
 
+/// The room between Options and Quit at the end of the submenus' row.
+const QUIT_GAP: f32 = 10.0;
+
 /// Quit's keys: Ctrl+Q, ⌘Q on macOS.
 fn quit_shortcut() -> egui::KeyboardShortcut {
     egui::KeyboardShortcut::new(egui::Modifiers::COMMAND, Key::Q)
+}
+
+/// Quit's keys pressed this frame, taken from the events: Ctrl+Q (⌘Q)
+/// exactly - not with Shift or Alt as well (egui's `consume_shortcut`
+/// takes those too, and Ctrl+Alt+Q is how "@" is typed on a German
+/// keyboard under Windows: review of quit-menu, L1).
+pub(crate) fn take_quit_keys(i: &mut egui::InputState) -> bool {
+    let mut found = false;
+    i.events.retain(|e| {
+        let quit = matches!(
+            e,
+            egui::Event::Key { key: Key::Q, pressed: true, modifiers, .. }
+                if modifiers.matches_exact(egui::Modifiers::COMMAND)
+        );
+        found |= quit;
+        !quit
+    });
+    found
 }
 
 /// Whether SIGTERM or SIGINT asked the program to end (its close then

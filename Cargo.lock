@@ -456,6 +456,7 @@ dependencies = [
  "egui_system_font_provider",
  "image",
  "libc",
+ "objc2 0.5.3",
  "ring",
  "rustfft",
  "serde",
@@ -465,6 +466,7 @@ dependencies = [
  "symphonia-adapter-libopus",
  "ureq",
  "windows-sys 0.61.2",
+ "winit",
  "zbus",
 ]
 

@@ -2,7 +2,12 @@
 //! tab - the window closes as by its close button (on_exit puts back what
 //! a display view took and keeps the state). While a download asked for in
 //! the Updates window runs, the question comes first and nothing closes
-//! until "Quit now". Q alone typed in a field is a letter, never a quit.
+//! until "Quit now" - also for the window's close button, and while the
+//! new version's start is watched after *Restart now*; an ask whose update
+//! ends while it is open goes on to quit. Q alone typed in a field is a
+//! letter, never a quit; Ctrl+Shift+Q and Ctrl+Alt+Q ("@" on a German
+//! keyboard under Windows) are not Quit either. The Mixer and Bluetooth
+//! tabs have Quit in the tab row.
 
 #[path = "support/player.rs"]
 mod player;
@@ -46,14 +51,40 @@ fn send(h: &mut Harness<'static, App>, event: egui::Event) -> bool {
 /// Ctrl+Q (⌘Q on macOS) as the desktop sends it: the key with its
 /// modifiers; whether its frame closed.
 fn ctrl_q(h: &mut Harness<'static, App>) -> bool {
+    q_with(h, Modifiers::COMMAND)
+}
+
+/// Q pressed and let go with `modifiers`; whether a frame closed.
+fn q_with(h: &mut Harness<'static, App>, modifiers: Modifiers) -> bool {
     let key = |pressed| egui::Event::Key {
         key: Key::Q,
         physical_key: None,
         pressed,
         repeat: false,
-        modifiers: Modifiers::COMMAND,
+        modifiers,
     };
     send(h, key(true)) | send(h, key(false)) | closes_within(h, 2)
+}
+
+/// Whether the last frame held the window's close (the question instead).
+fn close_held(h: &Harness<'static, App>) -> bool {
+    h.output().viewport_output.values().any(|v| {
+        v.commands
+            .iter()
+            .any(|c| matches!(c, egui::ViewportCommand::CancelClose))
+    })
+}
+
+/// The window's close button (or the desktop, or MPRIS) asks the window to
+/// close: the frame that sees it.
+fn close_button(h: &mut Harness<'static, App>) {
+    h.input_mut()
+        .viewports
+        .entry(egui::ViewportId::ROOT)
+        .or_default()
+        .events
+        .push(egui::ViewportEvent::Close);
+    h.step();
 }
 
 /// A click on the middle of `rect`, a frame per event; whether one of
@@ -162,4 +193,140 @@ fn quitting_during_an_update_download_asks_first() {
     assert!(h.state().quit_asked());
     let at = h.get_by_label("Quit now").rect();
     assert!(click(&mut h, at), "Quit now closed nothing");
+}
+
+#[test]
+fn ctrl_shift_q_and_ctrl_alt_q_are_not_quit() {
+    let dir = folder("quit-exact");
+    let mut h = harness(&dir, Vec::new());
+    settle(&mut h, 3);
+    for (what, m) in [
+        ("Ctrl+Shift+Q", Modifiers::COMMAND | Modifiers::SHIFT),
+        ("Ctrl+Alt+Q", Modifiers::COMMAND | Modifiers::ALT),
+    ] {
+        assert!(!q_with(&mut h, m), "{what} closed the window");
+        assert!(!h.state().quit_asked(), "{what} asked");
+    }
+    assert!(ctrl_q(&mut h), "Ctrl+Q itself closed nothing");
+}
+
+#[test]
+fn the_close_button_is_held_while_an_update_is_written_or_its_start_watched() {
+    for watched in [false, true] {
+        let dir = folder(&format!("quit-close-{watched}"));
+        let mut h = harness(&dir, Vec::new());
+        settle(&mut h, 3);
+        // (nothing under way: the close goes as it is)
+        close_button(&mut h);
+        assert!(!close_held(&h), "a close held with nothing under way");
+        settle(&mut h, 2);
+        if watched {
+            h.state_mut().pretend_restart_watch();
+        } else {
+            h.state_mut().pretend_update_download();
+        }
+        close_button(&mut h);
+        assert!(close_held(&h), "watched {watched}: the close was not held");
+        assert!(h.state().quit_asked(), "watched {watched}: no question");
+        // Quit now: the close goes, and is not held again
+        settle(&mut h, 2);
+        let at = h.get_by_label("Quit now").rect();
+        assert!(
+            click(&mut h, at),
+            "watched {watched}: Quit now closed nothing"
+        );
+        close_button(&mut h);
+        assert!(!close_held(&h), "watched {watched}: held after Quit now");
+    }
+}
+
+#[test]
+fn ctrl_q_while_the_new_version_s_start_is_watched_asks_first() {
+    let dir = folder("quit-restart");
+    let mut h = harness(&dir, Vec::new());
+    settle(&mut h, 3);
+    h.state_mut().pretend_restart_watch();
+    assert!(!ctrl_q(&mut h), "closed while the start is watched");
+    assert!(h.state().quit_asked());
+    assert!(
+        h.query_by_label_contains("The new version is starting")
+            .is_some()
+    );
+}
+
+#[test]
+fn a_quit_asked_goes_on_when_the_update_ends_meanwhile() {
+    let dir = folder("quit-goes-on");
+    let mut h = harness(&dir, Vec::new());
+    settle(&mut h, 3);
+    h.state_mut().pretend_update_download();
+    assert!(!ctrl_q(&mut h));
+    assert!(h.state().quit_asked());
+    // the download over (done or failed) with the question still open
+    h.state_mut().pretend_update_over();
+    assert!(closes_within(&mut h, 4), "the quit asked for was dropped");
+    assert!(!h.state().quit_asked());
+}
+
+#[test]
+fn the_picture_s_own_windows_take_ctrl_q() {
+    // (the display view and the detached picture have keys of their own:
+    // the main window's logic does not see them - their handler, run on a
+    // context of their own with Ctrl+Q in its input)
+    let dir = folder("quit-side");
+    let mut h = harness(&dir, Vec::new());
+    settle(&mut h, 3);
+    let side = egui::Context::default();
+    let input = egui::RawInput {
+        events: vec![egui::Event::Key {
+            key: Key::Q,
+            physical_key: None,
+            pressed: true,
+            repeat: false,
+            modifiers: Modifiers::COMMAND,
+        }],
+        ..Default::default()
+    };
+    let mut took = false;
+    let mut out = side.run_ui(input, |ui| took = h.state_mut().side_window_quit(ui.ctx()));
+    out.textures_delta.clear();
+    assert!(took, "the side window's Ctrl+Q was not taken");
+    let close = out
+        .viewport_output
+        .get(&egui::ViewportId::ROOT)
+        .is_some_and(|v| {
+            v.commands
+                .iter()
+                .any(|c| matches!(c, egui::ViewportCommand::Close))
+        });
+    assert!(close, "the side window's Ctrl+Q closed nothing");
+}
+
+#[test]
+fn the_mixer_and_bluetooth_tabs_have_quit_in_the_tab_row() {
+    for tab in ["Mixer", "Bluetooth"] {
+        let dir = folder(&format!("quit-tab-{tab}"));
+        let mut h = harness(&dir, Vec::new());
+        settle(&mut h, 3);
+        let row = h.get_by_label("Player").rect();
+        h.get_by_label(tab).click();
+        settle(&mut h, 4);
+        let quit = h
+            .query_all_by_role(egui::accesskit::Role::Button)
+            .find(|n| n.accesskit_node().label().unwrap_or_default() == "Quit")
+            .unwrap_or_else(|| panic!("{tab}: no Quit"))
+            .rect();
+        // (in the tab row, no taller than the tabs: the bar's height the
+        // same on every tab)
+        assert!(
+            quit.top() >= row.top() - 0.5 && quit.bottom() <= row.bottom() + 0.5,
+            "{tab}: Quit {quit:?} beside the tabs {row:?}"
+        );
+        assert_eq!(
+            h.get_by_label("Player").rect(),
+            row,
+            "{tab}: the tab row moved"
+        );
+        assert!(click(&mut h, quit), "{tab}: Quit closed nothing");
+    }
 }

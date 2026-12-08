@@ -72,6 +72,13 @@ windows-sys = { version = "0.61.2", features = [
     "Win32_System_Power",
 ] }
 
+[target.'cfg(target_os = "macos")'.dependencies]
+# (both already in the lock through eframe: the window's event loop without
+# winit's default app menu, whose Quit took ⌘Q past the player's question,
+# and the check that no menu item has it - src/macos_menu.rs)
+winit = { version = "0.30.13", default-features = false }
+objc2 = "0.5.3"
+
 [target.'cfg(target_os = "linux")'.dependencies]
 # BlueZ over D-Bus (the Bluetooth tab); already in the tree through accesskit
 zbus = "5.19"

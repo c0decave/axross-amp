@@ -425,3 +425,69 @@ fn the_updated_program_takes_the_name_when_the_old_one_ends() {
     assert!(matches!(handed, Claim::Handed));
     drop(new);
 }
+
+/// MPRIS's Quit (a desktop's, a remote's) is the player's Quit: asked first
+/// while an update is written - never the window closed past the question
+/// (review of quit-menu, M3); with nothing under way it closes.
+#[test]
+fn quit_from_the_desktop_asks_first_while_an_update_is_written() {
+    let dir = folder("mpris-quit");
+    let Some(bus) = daemon(&dir) else {
+        eprintln!("no dbus-daemon: the MPRIS test is skipped");
+        return;
+    };
+    let mut h = app_on(&dir, &bus.1, Vec::new());
+    let client = zbus::blocking::connection::Builder::address(bus.1.as_str())
+        .unwrap()
+        .build()
+        .unwrap();
+    let dbus = zbus::blocking::fdo::DBusProxy::new(&client).unwrap();
+    let name = "org.mpris.MediaPlayer2.axross_amp";
+    assert!(
+        until(&mut h, 5.0, |_| dbus
+            .name_has_owner(name.try_into().unwrap())
+            .unwrap_or(false)),
+        "the player did not come on the bus"
+    );
+    let root: Proxy<'_> = zbus::blocking::proxy::Builder::new(&client)
+        .destination(name.to_owned())
+        .unwrap()
+        .path("/org/mpris/MediaPlayer2")
+        .unwrap()
+        .interface("org.mpris.MediaPlayer2")
+        .unwrap()
+        .cache_properties(zbus::proxy::CacheProperties::No)
+        .build()
+        .unwrap();
+    let closed = |h: &Harness<'static, App>| {
+        h.output().viewport_output.values().any(|v| {
+            v.commands
+                .iter()
+                .any(|c| matches!(c, egui::ViewportCommand::Close))
+        })
+    };
+    // (frames until `done` or a close; whether it closed)
+    let run = |h: &mut Harness<'static, App>, done: &dyn Fn(&App) -> bool| {
+        for _ in 0..100 {
+            h.step();
+            if closed(h) {
+                return true;
+            }
+            if done(h.state()) {
+                return false;
+            }
+            std::thread::sleep(std::time::Duration::from_millis(20));
+        }
+        false
+    };
+    h.state_mut().pretend_update_download();
+    root.call_method("Quit", &()).unwrap();
+    assert!(
+        !run(&mut h, &|a| a.quit_asked()),
+        "MPRIS's Quit closed during the download"
+    );
+    assert!(h.state().quit_asked(), "MPRIS's Quit asked nothing");
+    // the update over: the quit asked for goes on
+    h.state_mut().pretend_update_over();
+    assert!(run(&mut h, &|_| false), "the quit was dropped");
+}

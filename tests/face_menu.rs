@@ -4,7 +4,9 @@
 //! window; what a shut menu leaves a moment takes the clicks (review 18:
 //! H1, M3, L3). Its submenus open beside their buttons at every size and a
 //! click on a submenu's button changes nothing; the arrows go across the
-//! grid's columns (review 19: H1, M2, L1).
+//! grid's columns (review 19: H1, M2, L1). Quit, its last entry, lies
+//! within the window at every width - at the submenus' row's end where it
+//! fits, a row of its own where it does not (review of quit-menu, H1).
 #[path = "support/player.rs"]
 mod player;
 
@@ -810,4 +812,45 @@ fn a_submenu_that_scrolls_shows_its_bar() {
         most - least > 40.0,
         "no handle to be seen in the bar at {bar:?}: its pixels from {least:.0} to {most:.0} of 255"
     );
+}
+
+/// Quit and Options within the window, in ⚙'s menu and in the picture's,
+/// at the widths where the submenus are in one row and Quit at its end did
+/// not fit (516 - 615 points, by the design: review of quit-menu, H1) and
+/// round them, in every design.
+#[test]
+fn quit_lies_within_the_window_at_every_width() {
+    let mut bad = Vec::new();
+    for d in &DESIGNS {
+        for w in [516.0f32, 530.0, 560.0, 600.0, 610.0, 620.0, 640.0, 700.0] {
+            let size = egui::vec2(w, 700.0);
+            let screen = Rect::from_min_size(Pos2::ZERO, size);
+            let what = format!("{} {w}", d.key);
+            let (_home, mut h) = window(&format!("quitw-{}-{w}", d.key), d.key, size);
+            for menu in ["⚙", "picture"] {
+                if menu == "⚙" {
+                    open_gear(&mut h, &what);
+                } else {
+                    open_at_the_picture(&mut h);
+                }
+                // (twice laid out: the second as the first measured)
+                h.run_steps(4);
+                for name in ["Options", "Quit"] {
+                    match h.query_by_label_contains(name).map(|n| n.rect()) {
+                        Some(r) if screen.contains_rect(r.shrink(0.5)) => {}
+                        Some(r) => {
+                            bad.push(format!("{what} {menu}: {name} off the window at {r:?}"))
+                        }
+                        None => bad.push(format!("{what} {menu}: no {name}")),
+                    }
+                }
+                for _ in 0..3 {
+                    h.key_press(egui::Key::Escape);
+                    h.run_steps(3);
+                }
+                h.run_steps(12);
+            }
+        }
+    }
+    assert!(bad.is_empty(), "{}", bad.join("\n"));
 }

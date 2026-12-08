@@ -8,15 +8,25 @@ reads whole.
 
 ### Added
 - **Quit** in ⚙'s menu (its last entry, also in the picture's right-click
-  menu), with **Ctrl+Q** (⌘Q on macOS) on every tab and in the picture's
-  own windows - before, only the window's close button and MPRIS's Quit
-  ended the player. It closes the window the same way: the sound and the
-  card a display view took are put back, the state is kept. While an
-  update asked for in the Updates window is being downloaded, or the new
-  version's start is watched after *Restart now*, it asks first (*Keep
-  waiting* / *Quit now*) - and so do the window's close button and
-  MPRIS's Quit then; SIGTERM never asks. Q alone typed in a field stays a
-  letter.
+  menu: at the end of the submenus' row where it fits, a row of its own
+  where it does not), in the tab row of the Mixer and Bluetooth tabs, and
+  **Ctrl+Q** (⌘Q on macOS) on every tab and in the picture's own windows -
+  before, only the window's close button and MPRIS's Quit ended the
+  player. It closes the window the same way: the sound and the card a
+  display view took are put back, the state is kept. While an update asked
+  for in the Updates window is being downloaded, or the new version's
+  start is watched after *Restart now*, it asks first (*Keep waiting* /
+  *Quit now*) - and so do the window's close button and MPRIS's Quit then;
+  an update that ends while the question is open lets the quit go on.
+  SIGTERM never asks. Exactly Ctrl+Q: with Shift or Alt as well it is no
+  Quit (Ctrl+Alt+Q types "@" on a German keyboard under Windows); Q alone
+  typed in a field stays a letter.
+- **macOS: ⌘Q is the window's.** The window starts without winit's default
+  app menu, whose "Quit axross-amp" took ⌘Q before the window saw it and
+  ended the player past the question; now ⌘Q asks like Ctrl+Q elsewhere.
+  The app menu's Hide and Services are gone with it. The Dock's Quit and
+  logging out still end the player without asking (the state is kept on
+  the way out); tests/macos_menu.rs checks the menu on the CI's Mac.
 
 ## 0.17.3 - 2026-12-06
 

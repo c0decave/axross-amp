@@ -54,6 +54,21 @@ fn main() -> eframe::Result {
     // (Windows: the terminal it was started in, if any, for its output)
     #[cfg(windows)]
     attach_to_the_terminal();
+    // (macOS: the window's event loop looked at - no menu item takes ⌘Q;
+    // tests/macos_menu.rs)
+    #[cfg(target_os = "macos")]
+    if std::env::var_os(axross_amp::macos_menu::CHECK_ENV).is_some() {
+        match axross_amp::macos_menu::items_with_cmd_q() {
+            Ok(n) => {
+                println!("menu items with cmd-Q: {n}");
+                std::process::exit(if n == 0 { 0 } else { 1 });
+            }
+            Err(e) => {
+                println!("the menu could not be looked at: {e}");
+                std::process::exit(2);
+            }
+        }
+    }
     // (args_os: a file name in bytes that are no UTF-8 - "Open with" from a
     // file manager - is kept, not a panic)
     let args: Vec<String> = std::env::args_os()
@@ -246,6 +261,9 @@ fn main() -> eframe::Result {
         // (the system's fonts are this program's to ask, off this thread:
         // src/fonts.rs)
         system_font_fallback: false,
+        // (macOS: no default app menu - its Quit took ⌘Q past the
+        // question; src/macos_menu.rs)
+        event_loop_builder: axross_amp::macos_menu::event_loop_hook(),
         ..Default::default()
     };
     // the graphics adapter: the integrated GPU before a dedicated one
