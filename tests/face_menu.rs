@@ -822,19 +822,46 @@ fn a_submenu_that_scrolls_shows_its_bar() {
 fn quit_lies_within_the_window_at_every_width() {
     let mut bad = Vec::new();
     for d in &DESIGNS {
-        for w in [516.0f32, 530.0, 560.0, 600.0, 610.0, 620.0, 640.0, 700.0] {
-            let size = egui::vec2(w, 700.0);
+        for (w, high) in [
+            (516.0f32, 700.0f32),
+            (530.0, 700.0),
+            (560.0, 700.0),
+            (600.0, 700.0),
+            (610.0, 700.0),
+            (620.0, 700.0),
+            (640.0, 700.0),
+            (700.0, 700.0),
+            // (the least height: Quit's own row taken from the grid in the
+            // frame it is laid out, else the menu's last row lies below the
+            // window - review of quit-menu, N2)
+            (516.0, 420.0),
+            (560.0, 420.0),
+            (600.0, 420.0),
+        ] {
+            let size = egui::vec2(w, high);
             let screen = Rect::from_min_size(Pos2::ZERO, size);
-            let what = format!("{} {w}", d.key);
-            let (_home, mut h) = window(&format!("quitw-{}-{w}", d.key), d.key, size);
+            let what = format!("{} {w}x{high}", d.key);
+            let (_home, mut h) = window(&format!("quitw-{}-{w}-{high}", d.key), d.key, size);
             for menu in ["⚙", "picture"] {
                 if menu == "⚙" {
                     open_gear(&mut h, &what);
                 } else {
                     open_at_the_picture(&mut h);
                 }
-                // (twice laid out: the second as the first measured)
-                h.run_steps(4);
+                // (every frame from the one it opens in: none with Quit
+                // or Options out of the window)
+                for _ in 0..4 {
+                    h.run_steps(1);
+                    for name in ["Options", "Quit"] {
+                        if let Some(r) = h.query_by_label_contains(name).map(|n| n.rect())
+                            && !screen.contains_rect(r.shrink(0.5))
+                        {
+                            bad.push(format!(
+                                "{what} {menu}: {name} off the window at {r:?} as it opened"
+                            ));
+                        }
+                    }
+                }
                 for name in ["Options", "Quit"] {
                     match h.query_by_label_contains(name).map(|n| n.rect()) {
                         Some(r) if screen.contains_rect(r.shrink(0.5)) => {}
@@ -849,6 +876,58 @@ fn quit_lies_within_the_window_at_every_width() {
                     h.run_steps(3);
                 }
                 h.run_steps(12);
+            }
+        }
+    }
+    assert!(bad.is_empty(), "{}", bad.join("\n"));
+}
+
+/// Where Quit has a row of its own (516 - 600 points), the grid is shorter
+/// by that row in the frame the menu is laid out: the menu opens under ⚙,
+/// whole in the window - not moved up over its own button (review of
+/// quit-menu, N2: the height came from the last frame's measure). In the
+/// designs whose menu fits under ⚙ at these heights (Zen, Brutalist, Soft
+/// and Cassette have more room round their rows than the menu's 270 points
+/// allow for, and are moved up a little with or without Quit's row).
+#[test]
+fn the_grid_makes_room_for_quit_s_own_row_in_the_same_frame() {
+    let mut bad = Vec::new();
+    for key in [
+        "modern",
+        "rack",
+        "glass",
+        "collage",
+        "terminal",
+        "desktop90",
+    ] {
+        for (w, high) in [(516.0f32, 480.0f32), (560.0, 480.0), (516.0, 560.0)] {
+            let size = egui::vec2(w, high);
+            let screen = Rect::from_min_size(Pos2::ZERO, size);
+            let what = format!("{key} {w}x{high}");
+            let (_home, mut h) = window(&format!("quitrow-{key}-{w}-{high}"), key, size);
+            let gear = h.get_by_label("⚙").rect();
+            open_gear(&mut h, &what);
+            let title = h
+                .query_all_by_label("Visualization")
+                .map(|n| n.rect())
+                .find(|r| r.width() > 200.0);
+            let quit = h.query_by_label_contains("Quit").map(|n| n.rect());
+            let options = h.query_by_label_contains("Options").map(|n| n.rect());
+            match (title, quit, options) {
+                (Some(t), Some(q), Some(o)) => {
+                    if q.top() < o.bottom() {
+                        bad.push(format!("{what}: Quit not in a row of its own"));
+                    }
+                    if t.top() < gear.bottom() - 0.5 {
+                        bad.push(format!(
+                            "{what}: the menu moved up over ⚙ ({t:?}, ⚙ {gear:?})"
+                        ));
+                    }
+                    if !screen.contains_rect(q.shrink(0.5)) {
+                        bad.push(format!("{what}: Quit off the window at {q:?}"));
+                    }
+                }
+                other => bad.push(format!("{what}: {other:?}")),
             }
         }
     }

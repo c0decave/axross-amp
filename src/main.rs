@@ -250,22 +250,18 @@ fn main() -> eframe::Result {
     }
     // the window as large as it was left
     let size = settings.window.unwrap_or([620.0, 860.0]);
-    let mut options = eframe::NativeOptions {
-        viewport: egui::ViewportBuilder::default()
+    // (the system's fonts are this program's to ask, off this thread -
+    // src/fonts.rs; macOS: no default app menu, its Quit took ⌘Q past the
+    // question - src/macos_menu.rs)
+    let mut options = axross_amp::macos_menu::window_options(
+        egui::ViewportBuilder::default()
             .with_title("axross-amp")
             .with_app_id("axross-amp")
             .with_icon(axross_amp::icon::window_icon())
             .with_inner_size(size)
             .with_min_inner_size([420.0, 420.0])
             .with_drag_and_drop(true),
-        // (the system's fonts are this program's to ask, off this thread:
-        // src/fonts.rs)
-        system_font_fallback: false,
-        // (macOS: no default app menu - its Quit took ⌘Q past the
-        // question; src/macos_menu.rs)
-        event_loop_builder: axross_amp::macos_menu::event_loop_hook(),
-        ..Default::default()
-    };
+    );
     // the graphics adapter: the integrated GPU before a dedicated one
     // unless Options → Graphics says otherwise, a software one only where
     // there is no other (egui's own choice: wgpu's high-performance one)

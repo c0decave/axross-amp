@@ -332,9 +332,6 @@ pub struct App {
     /// question shown; and the answer "quit" given (the next close goes).
     quit_ask: bool,
     allow_quit: bool,
-    /// ⚙'s menu had Quit at the end of the submenus' row the last time it
-    /// was laid out (not a row of its own): the grid's height for it.
-    quit_inline: bool,
     reduced_motion: Arc<Mutex<Option<bool>>>,
     /// The desktop's light or dark, asked (winit says nothing on Linux);
     /// None where the window does not belong to a desktop (tests).
@@ -961,7 +958,6 @@ impl App {
             updater: crate::update_ui::Updater::default(),
             quit_ask: false,
             allow_quit: false,
-            quit_inline: true,
             reduced_motion: desktop_reduced_motion(),
             // (watched only while followed: see update_theme)
             desktop_shade: None,
@@ -3641,13 +3637,19 @@ impl App {
 
     fn top_bar(&mut self, ui: &mut Ui) {
         ui.horizontal(|ui| {
-            ui.label(
-                RichText::new("🎵 axross-amp")
-                    .strong()
-                    .color(self.accent)
-                    .size(16.0),
-            );
-            ui.add_space(8.0);
+            let title = RichText::new("🎵 axross-amp")
+                .strong()
+                .color(self.accent)
+                .size(16.0);
+            // (on the Mixer and Bluetooth tabs Quit is at the row's end:
+            // where the name, the tabs and Quit do not fit - the least
+            // window in the wider designs - the name goes, not Quit past
+            // the window's edge: review of quit-menu, N1)
+            let quit_here = self.tab != Tab::Player;
+            if !quit_here || self.tab_row_width(ui, &title) <= ui.available_width() {
+                ui.label(title);
+                ui.add_space(8.0);
+            }
             for (tab, label) in [
                 (Tab::Player, "Player"),
                 (Tab::Mixer, "Mixer"),
@@ -3662,7 +3664,7 @@ impl App {
             // Ctrl+Q was their only way out: review of quit-menu, M1) - a
             // button no taller than the tabs, the bar's height the same on
             // every tab
-            if self.tab != Tab::Player {
+            if quit_here {
                 layouts::right_aligned(ui, egui::Id::unique("tab-quit"), |ui| {
                     let keys = ui.ctx().format_shortcut(&quit_shortcut());
                     if ui
@@ -3938,11 +3940,14 @@ impl App {
         // were - a menu laid out otherwise read as more flashes as it came
         // and went while themes were clicked in quick turn,
         // tests/window_flash.rs; where it does not fit (516 - 615 points,
-        // by the design: review of quit-menu, H1) a row of its own too, as
-        // the last frame measured it)
-        let most = if room < 480.0 {
+        // by the design: review of quit-menu, H1) a row of its own too -
+        // known in this frame, from the words as drawn: the grid's height
+        // never one frame late (review of quit-menu, N2))
+        let narrow = room < 480.0;
+        let inline = !narrow && Self::quit_fits_in_the_row(ui, room);
+        let most = if narrow {
             (window.height() - QUIT_ROW - 300.0).max(160.0 - QUIT_ROW)
-        } else if !self.quit_inline {
+        } else if !inline {
             (window.height() - QUIT_ROW - 270.0).max(160.0 - QUIT_ROW)
         } else {
             (window.height() - 270.0).max(160.0)
@@ -4170,10 +4175,9 @@ impl App {
         // entries lay past the window's edge - Brutalist's "Options" at
         // 420 points; rows of their own, not one that wraps: in a wrapping
         // row the submenus did not open)
-        let narrow = room < 480.0;
         let tall = ui.spacing().interact_size.y.max(24.0);
         let most = Self::submenu_room(ui, ui.cursor().top(), tall);
-        let mut inline = false;
+        let mut placed = false;
         ui.horizontal(|ui| {
             let start = ui.cursor().left();
             self.submenu(ui, "Show on display", most, Self::display_menu);
@@ -4184,24 +4188,22 @@ impl App {
                 self.submenu(ui, "Options", most, Self::options_menu);
                 // (Quit at the row's end where it fits in the window, a
                 // little apart from Options - a click that misses Options
-                // quits at once: review of quit-menu, L3)
+                // quits at once: review of quit-menu, L3; the row as laid
+                // out checked too)
                 let used = ui.cursor().left() - start;
-                inline = used + Self::quit_width(ui) <= room;
-                if inline {
+                if inline && used + Self::quit_width(ui) <= room {
                     ui.add_space(QUIT_GAP);
                     ui.separator();
                     self.quit_entry(ui);
+                    placed = true;
                 }
             }
         });
-        if !narrow {
-            if !inline {
-                // (a row of its own: at the row's end it lay past the
-                // window's edge)
-                ui.separator();
-                self.quit_entry(ui);
-            }
-            self.quit_inline = inline;
+        if !narrow && !placed {
+            // (a row of its own: at the row's end it lay past the
+            // window's edge)
+            ui.separator();
+            self.quit_entry(ui);
         }
         if narrow {
             let most = Self::submenu_room(ui, ui.cursor().top(), tall);
@@ -4215,6 +4217,50 @@ impl App {
             ui.separator();
             self.quit_entry(ui);
         }
+    }
+
+    /// Whether Quit fits at the end of the one row of submenus in `room`:
+    /// the five buttons by their words as drawn (a submenu's button: its
+    /// words, its arrow, its padding, a gap on either side - counted
+    /// generously: where this says yes, the row as laid out has the room).
+    fn quit_fits_in_the_row(ui: &Ui, room: f32) -> bool {
+        let font = egui::TextStyle::Button.resolve(ui.style());
+        let s = ui.spacing();
+        let strip: f32 = ["Show on display", "Design", "Theme", "Colours", "Options"]
+            .iter()
+            .map(|name| {
+                ui.painter()
+                    .layout_no_wrap((*name).to_owned(), font.clone(), Color32::WHITE)
+                    .size()
+                    .x
+                    + s.icon_width
+                    + 2.0 * s.button_padding.x
+                    + 2.0 * s.item_spacing.x
+            })
+            .sum();
+        strip + Self::quit_width(ui) <= room
+    }
+
+    /// The tab row's width with the program's name, the tabs and Quit at
+    /// its end (by their words as drawn, a few points to spare).
+    fn tab_row_width(&self, ui: &Ui, title: &RichText) -> f32 {
+        let s = ui.spacing();
+        let words = |text: egui::WidgetText, style: egui::TextStyle| {
+            text.into_galley(ui, Some(egui::TextWrapMode::Extend), f32::INFINITY, style)
+                .size()
+                .x
+        };
+        let pad = 2.0 * s.button_padding.x;
+        let tabs: f32 = ["Player", "Mixer", "Bluetooth", "Quit"]
+            .iter()
+            .map(|t| words((*t).into(), egui::TextStyle::Button) + pad + s.item_spacing.x)
+            .sum();
+        words(title.clone().into(), egui::TextStyle::Body)
+            + s.item_spacing.x
+            + 8.0
+            + s.item_spacing.x
+            + tabs
+            + 8.0
     }
 
     /// What Quit takes at the end of the submenus' row: its gap, its line,
@@ -7029,9 +7075,9 @@ impl App {
 
     /// Ctrl+Q / ⌘Q in the picture's own windows (the display view, the
     /// detached picture): they have keys of their own, the main window's
-    /// `logic` does not see them; whether it was pressed.
-    #[doc(hidden)]
-    pub fn side_window_quit(&mut self, ctx: &egui::Context) -> bool {
+    /// `logic` does not see them; whether it was pressed (tests/quit_side.rs
+    /// gives the windows their own input, as eframe does).
+    fn side_window_quit(&mut self, ctx: &egui::Context) -> bool {
         let pressed = ctx.input_mut(take_quit_keys);
         if pressed {
             self.request_quit(ctx);

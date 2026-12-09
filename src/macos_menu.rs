@@ -3,9 +3,11 @@
 //! the window saw it and ended the program at once - past the question
 //! asked while an update is written (review of quit-menu, M2). Without the
 //! menu ⌘Q comes to the window as a key, and the player's Quit takes it as
-//! Ctrl+Q elsewhere. (Lost with the menu: Hide and Services; the Dock's
-//! Quit and the system's logout still end the program without the
-//! question - the state is kept on the way out all the same.)
+//! Ctrl+Q elsewhere. (Lost with the menu: the app menu itself - the
+//! program's name in the menu bar - with its About, Services, Hide (⌘H),
+//! Hide Others (⌥⌘H), Show All and Quit; there was no Edit or Window menu.
+//! The Dock's Quit and the system's logout still end the program without
+//! the question - the state is kept on the way out all the same.)
 //!
 //! `AXROSS_AMP_CHECK_MENU=1 axross-amp` starts the event loop as the window
 //! has it, looks for a menu item with ⌘Q and says how many there are (exit
@@ -25,6 +27,22 @@ pub fn event_loop_hook() -> Option<eframe::EventLoopBuilderHook> {
     #[cfg(not(target_os = "macos"))]
     {
         None
+    }
+}
+
+/// The window's options as the program starts it: `viewport`, and on
+/// macOS the event loop without the default app menu - one place for the
+/// program and for the check below, so that a window started without the
+/// hook fails tests/macos_menu.rs (review of quit-menu, N4).
+///
+/// (the system's fonts are the player's to ask, off the window's thread:
+/// src/fonts.rs)
+pub fn window_options(viewport: egui::ViewportBuilder) -> eframe::NativeOptions {
+    eframe::NativeOptions {
+        viewport,
+        system_font_fallback: false,
+        event_loop_builder: event_loop_hook(),
+        ..Default::default()
     }
 }
 
@@ -55,7 +73,8 @@ pub fn items_with_cmd_q() -> Result<usize, String> {
     }
 
     let mut builder = EventLoop::<eframe::UserEvent>::with_user_event();
-    if let Some(hook) = event_loop_hook() {
+    // (the hook as the window's options carry it)
+    if let Some(hook) = window_options(egui::ViewportBuilder::default()).event_loop_builder {
         hook(&mut builder);
     }
     let event_loop = builder.build().map_err(|e| e.to_string())?;
@@ -113,4 +132,18 @@ unsafe fn cmd_q_in(menu: *mut objc2::runtime::AnyObject) -> usize {
         }
     }
     found
+}
+
+#[cfg(test)]
+mod tests {
+    /// The window's options carry the hook on macOS (the CI's Mac runs
+    /// this): without it winit's default menu takes ⌘Q again.
+    #[test]
+    fn the_window_s_options_turn_the_default_menu_off_on_macos() {
+        let options = super::window_options(egui::ViewportBuilder::default());
+        assert_eq!(
+            options.event_loop_builder.is_some(),
+            cfg!(target_os = "macos")
+        );
+    }
 }

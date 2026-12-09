@@ -9,7 +9,8 @@ reads whole.
 ### Added
 - **Quit** in ⚙'s menu (its last entry, also in the picture's right-click
   menu: at the end of the submenus' row where it fits, a row of its own
-  where it does not), in the tab row of the Mixer and Bluetooth tabs, and
+  where it does not), at the right end of the Mixer and Bluetooth tabs'
+  row (the program's name gives way to it where the row is too narrow), and
   **Ctrl+Q** (⌘Q on macOS) on every tab and in the picture's own windows -
   before, only the window's close button and MPRIS's Quit ended the
   player. It closes the window the same way: the sound and the card a
@@ -24,7 +25,8 @@ reads whole.
 - **macOS: ⌘Q is the window's.** The window starts without winit's default
   app menu, whose "Quit axross-amp" took ⌘Q before the window saw it and
   ended the player past the question; now ⌘Q asks like Ctrl+Q elsewhere.
-  The app menu's Hide and Services are gone with it. The Dock's Quit and
+  Gone with it: the app menu (the program's name in the menu bar) with its About, Services, Hide (⌘H), Hide Others (⌥⌘H), Show All and Quit (there was no Edit or Window
+  menu: copy and paste are unchanged). The Dock's Quit and
   logging out still end the player without asking (the state is kept on
   the way out); tests/macos_menu.rs checks the menu on the CI's Mac.
 

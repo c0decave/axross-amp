@@ -189,8 +189,11 @@ them) are on a page of their own: [Known limitations](LIMITATIONS.md).
   waiting* / *Quit now*); so do the window's close button and MPRIS's Quit
   then, and an update that ends while the question is open lets the quit
   go on. On macOS the window has no app menu (winit's default one took ⌘Q
-  past the question): ⌘Q asks as Ctrl+Q does; the Dock's Quit and logging
-  out end the player without asking, the state kept all the same.
+  past the question): ⌘Q asks as Ctrl+Q does. Gone with that menu: the
+  program's name in the menu bar and its About, Services, Hide (⌘H), Hide
+  Others (⌥⌘H), Show All and Quit (there was no Edit or Window menu: copy
+  and paste are as they were). The Dock's Quit and logging out end the
+  player without asking, the state kept all the same.
 - **The window**: wider than 1240 points the player is a centred column
   1180 wide (Zen: 720). Text on the cover's colour (the chosen row, the buttons) is light
   or dark, whichever reads at 4.5 : 1 or more (WCAG 1.4.3) - tested over 144

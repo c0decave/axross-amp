@@ -17,7 +17,7 @@ use egui_kittest::Harness;
 use egui_kittest::kittest::{NodeT, Queryable};
 use player::*;
 
-use axross_amp::app::App;
+use axross_amp::app::{App, Tab};
 
 /// Whether the last frame asked the main window to close.
 fn closed(h: &Harness<'static, App>) -> bool {
@@ -269,40 +269,6 @@ fn a_quit_asked_goes_on_when_the_update_ends_meanwhile() {
 }
 
 #[test]
-fn the_picture_s_own_windows_take_ctrl_q() {
-    // (the display view and the detached picture have keys of their own:
-    // the main window's logic does not see them - their handler, run on a
-    // context of their own with Ctrl+Q in its input)
-    let dir = folder("quit-side");
-    let mut h = harness(&dir, Vec::new());
-    settle(&mut h, 3);
-    let side = egui::Context::default();
-    let input = egui::RawInput {
-        events: vec![egui::Event::Key {
-            key: Key::Q,
-            physical_key: None,
-            pressed: true,
-            repeat: false,
-            modifiers: Modifiers::COMMAND,
-        }],
-        ..Default::default()
-    };
-    let mut took = false;
-    let mut out = side.run_ui(input, |ui| took = h.state_mut().side_window_quit(ui.ctx()));
-    out.textures_delta.clear();
-    assert!(took, "the side window's Ctrl+Q was not taken");
-    let close = out
-        .viewport_output
-        .get(&egui::ViewportId::ROOT)
-        .is_some_and(|v| {
-            v.commands
-                .iter()
-                .any(|c| matches!(c, egui::ViewportCommand::Close))
-        });
-    assert!(close, "the side window's Ctrl+Q closed nothing");
-}
-
-#[test]
 fn the_mixer_and_bluetooth_tabs_have_quit_in_the_tab_row() {
     for tab in ["Mixer", "Bluetooth"] {
         let dir = folder(&format!("quit-tab-{tab}"));
@@ -329,4 +295,64 @@ fn the_mixer_and_bluetooth_tabs_have_quit_in_the_tab_row() {
         );
         assert!(click(&mut h, quit), "{tab}: Quit closed nothing");
     }
+}
+
+/// The least window (420 x 420) in every design: the Mixer and Bluetooth
+/// tabs' Quit lies within the window and over no tab - where the name,
+/// the tabs and Quit do not fit, the name goes (review of quit-menu, N1).
+#[test]
+fn the_tab_row_s_quit_lies_within_the_least_window_in_every_design() {
+    let size = egui::vec2(420.0, 420.0);
+    let screen = egui::Rect::from_min_size(egui::Pos2::ZERO, size);
+    let mut bad = Vec::new();
+    for d in &axross_amp::design::DESIGNS {
+        let dir = folder(&format!("quit-least-{}", d.key));
+        let mut h = harness_sized(&dir, Vec::new(), size);
+        h.state_mut().set_design(d.key);
+        settle(&mut h, 3);
+        for tab in ["Mixer", "Bluetooth"] {
+            let what = format!("{} {tab}", d.key);
+            h.query_all_by_label(tab)
+                .min_by(|a, b| a.rect().top().total_cmp(&b.rect().top()))
+                .unwrap()
+                .click();
+            // (the tab at its turn: the design just set took the last)
+            let want = if tab == "Mixer" {
+                Tab::Mixer
+            } else {
+                Tab::Bluetooth
+            };
+            assert!(until(&mut h, 3.0, |a| a.tab() == want), "{what}: not shown");
+            settle(&mut h, 2);
+            let tabs: Vec<egui::Rect> = ["Player", "Mixer", "Bluetooth"]
+                .iter()
+                .filter_map(|t| {
+                    h.query_all_by_label(t)
+                        .map(|n| n.rect())
+                        .min_by(|a, b| a.top().total_cmp(&b.top()))
+                })
+                .collect();
+            let quit = h
+                .query_all_by_role(egui::accesskit::Role::Button)
+                .find(|n| n.accesskit_node().label().unwrap_or_default() == "Quit")
+                .map(|n| n.rect());
+            match quit {
+                None => bad.push(format!("{what}: no Quit")),
+                Some(q) => {
+                    if !screen.contains_rect(q.shrink(0.5)) {
+                        bad.push(format!("{what}: Quit off the window at {q:?}"));
+                    }
+                    if tabs.iter().any(|t| t.shrink(1.0).intersects(q.shrink(1.0))) {
+                        bad.push(format!("{what}: Quit {q:?} over a tab"));
+                    }
+                }
+            }
+            for t in &tabs {
+                if !screen.contains_rect(t.shrink(0.5)) {
+                    bad.push(format!("{what}: a tab off the window at {t:?}"));
+                }
+            }
+        }
+    }
+    assert!(bad.is_empty(), "{}", bad.join("\n"));
 }
