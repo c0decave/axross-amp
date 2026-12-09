@@ -24,7 +24,7 @@ image = { version = "0.25.10", default-features = false, features = ["jpeg", "pn
 # SHA-256 - src/update.rs)
 ring = "0.17.14"
 rustfft = "6.4.1"
-serde = { version = "1.0.229", features = ["derive"] }
+serde = { version = "1.0.228", features = ["derive"] }
 serde_json = "1.0.157"
 # (already in the lock through egui: a font file parsed before egui is given
 # it - egui panics on one it cannot parse; src/fonts.rs)
