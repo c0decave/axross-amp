@@ -4,7 +4,9 @@ axross-amp is axross's Media Player as a program of its own, in Rust. The
 versions before 0.14.0 were not published; they are listed so the history
 reads whole.
 
-## Unreleased
+## 0.17.4 - 2026-12-09
+
+Quit and Ctrl+Q (⌘Q), serde_json 1.0.157 and serde 1.0.228.
 
 ### Added
 - **Quit** in ⚙'s menu (its last entry, also in the picture's right-click
@@ -29,6 +31,16 @@ reads whole.
   menu: copy and paste are unchanged). The Dock's Quit and
   logging out still end the player without asking (the state is kept on
   the way out); tests/macos_menu.rs checks the menu on the CI's Mac.
+
+### Changed
+- **serde_json 1.0.157** (RUSTSEC-2026-0649, RUSTSEC-2026-0650): neither
+  advisory reaches axross-amp (it does not turn `raw_value` on), but the
+  supply-chain gate refuses 1.0.154 now. A young release, taken into the
+  gate after a review of the whole 1.0.154..1.0.157 diff.
+- **serde 1.0.228** (with serde_core and serde_derive): 1.0.229 was
+  yanked on crates.io on 2026-12-08, and the gate refuses a yanked crate;
+  1.0.228 is the last release reviewed in the axross family. No change to
+  the player.
 
 ## 0.17.3 - 2026-12-06
 
