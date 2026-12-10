@@ -92,31 +92,27 @@ fn the_photosensitivity_page_agrees_with_itself() {
     assert!(text.contains("By a 100 ms reading of motion."));
 }
 
-/// The README opens with the screenshots, then the ten punchlines, then the
-/// contents; the photosensitivity warning after them (review 11: the
-/// user's order for a README), then the other pictures (review 12).
+/// The README opens with the screenshots, then the ten punchlines under
+/// "Why axross-amp", then the quickstart; the photosensitivity warning after
+/// it (2026-12-10: the user's shape for every README - screenshots, a
+/// ten-point pitch, a quickstart, short safety notes).
 #[test]
-fn the_readme_opens_with_screenshots_then_punchlines_then_contents() {
+fn the_readme_opens_with_screenshots_then_punchlines_then_quickstart() {
     let text = read("README.md");
     let at = |what: &str| {
         text.find(what)
             .unwrap_or_else(|| panic!("no {what:?} in the README"))
     };
     let screenshots = at("![The window](docs/window.png)");
-    let punchlines = at("- **Plays almost anything**");
-    let contents = at("## Contents");
-    let warning = at("**Photosensitivity warning.**");
-    assert!(
-        screenshots < punchlines,
-        "the punchlines before the screenshots"
-    );
-    assert!(punchlines < contents, "the contents before the punchlines");
-    assert!(contents < warning, "the warning before the contents");
-    // (the hero first; the gallery of the other pictures after the
-    // punchlines and the contents - review 12: it lay between the hero and
-    // the punchlines)
     let gallery = at("docs/designs.png");
-    assert!(contents < gallery, "the gallery before the contents");
+    let why = at("## Why axross-amp");
+    let punchlines = at("- **Plays almost anything**");
+    let quickstart = at("## Quickstart");
+    let warning = at("**Photosensitivity warning.**");
+    assert!(screenshots < gallery, "the gallery before the hero");
+    assert!(gallery < why, "the pitch before the screenshots");
+    assert!(why < punchlines && punchlines < quickstart, "the punchlines out of place");
+    assert!(quickstart < warning, "the warning before the quickstart");
     // (macOS 15 no longer opens an app it has not checked by right-click →
     // Open: System Settings → Privacy & Security → Open Anyway)
     for doc in ["README.md", "docs/README-extended.md"] {
@@ -127,12 +123,14 @@ fn the_readme_opens_with_screenshots_then_punchlines_then_contents() {
         );
         assert!(text.contains("Open Anyway"), "{doc}: no Open Anyway");
     }
-    // (ten punchlines)
-    let count = text[punchlines..contents]
+    // (ten punchlines, one line each)
+    let count = text[why..quickstart]
         .lines()
         .filter(|l| l.starts_with("- **"))
         .count();
     assert_eq!(count, 10);
+    // (short: the details are in the extended README)
+    assert!(text.lines().count() <= 90, "the README is longer than 90 lines");
 }
 
 /// `--help` names --version and the keys F11, Esc and Ctrl+F (review 11).
