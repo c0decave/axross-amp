@@ -35,6 +35,12 @@ one the window would draw with. (--self-test and --after-update are the
 updater's: a new release run once before it is put in place, and started
 by Restart now.)
 
+Its log is ~/.local/state/axross-amp/logs/axross-amp.log (macOS:
+~/Library/Logs/axross-amp, Windows: %LOCALAPPDATA%\\axross-amp\\logs), with
+crash.log beside it: a line for every start, every panic, and a stack of
+every thread on kill -USR1 <pid> or when the window stops answering for
+5 s. --debug writes more to it, and to the terminal.
+
 On a Linux laptop with two GPUs, Options -> Graphics -> High performance
 (or Auto on a machine without a battery) asks for the dedicated one
 through PRIME render offload; a window it cannot give is made again on
@@ -193,6 +199,15 @@ fn main() -> eframe::Result {
             std::process::exit(command.status().ok().and_then(|s| s.code()).unwrap_or(1));
         }
     }
+    // the log file, crash.log (a header for this start, every panic), a
+    // dump of every thread on kill -USR1 and the GUI-stall watchdog - in the
+    // process that opens the window (src/diag.rs, docs/README-extended.md)
+    {
+        let mut diag = axross_amp::diag::Config::new("axross-amp", env!("CARGO_PKG_VERSION"));
+        diag.debug = std::env::args_os().any(|a| a == "--debug");
+        diag.targets = vec!["axross_amp"];
+        axross_amp::diag::init(diag);
+    }
     // (the tests' stand-in for the window: up at once, then N seconds of
     // nothing - so going to the background can be tested without a display)
     if let Some(secs) = std::env::var("AXROSS_AMP_FAKE_WINDOW")
@@ -275,6 +290,9 @@ fn main() -> eframe::Result {
             options,
             Box::new(move |cc| {
                 let app = app::App::new(cc, files);
+                // (the GUI-stall watchdog asks for a frame this way)
+                let ctx = cc.egui_ctx.clone();
+                axross_amp::diag::set_waker(move || ctx.request_repaint());
                 #[cfg(unix)]
                 app::close_on_signals(&cc.egui_ctx);
                 // (in the background: the window is up - the terminal may go)

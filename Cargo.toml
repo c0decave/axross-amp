@@ -20,6 +20,8 @@ dirs = "7.0.0"
 egui = "0.37"
 egui-file-dialog = "0.16.0"
 image = { version = "0.25.10", default-features = false, features = ["jpeg", "png"] }
+# (already in the lock through eframe and wgpu: the log file - src/diag.rs)
+log = "0.4.35"
 # (already in the lock through rustls: the update's Ed25519 signature and
 # SHA-256 - src/update.rs)
 ring = "0.17.14"

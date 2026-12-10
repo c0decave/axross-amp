@@ -10,6 +10,7 @@ some topics have a page of their own, linked below.
 - [Features](#features)
 - [Screenshots](#screenshots)
 - [Use](#use)
+- [Logs and crash reports](#logs-and-crash-reports)
 - [Updates](#updates)
 - [Build](#build)
 - [Status](#status)
@@ -444,6 +445,49 @@ only puts it in standby and that wakes when paged would be woken by those
 tries: three times within seconds, and the player lets it be. A headset or
 speaker on battery runs down sooner with the switch on: that is why it is
 off by default.
+
+## Logs and crash reports
+
+The log files are in
+
+| | |
+|---|---|
+| Linux | `~/.local/state/axross-amp/logs/` (`$XDG_STATE_HOME/axross-amp/logs/` when that is set) |
+| macOS | `~/Library/Logs/axross-amp/` |
+| Windows | `%LOCALAPPDATA%\axross-amp\logs\` |
+
+- `axross-amp.log` - what the program does; `--debug` writes more, also to the terminal. Five
+  files of at most 5 MB (`axross-amp.log.1` … `.4`).
+- `crash.log` - a line for every start (version, process id, time, platform), every panic with
+  its place and stack, and the thread dumps below. It moves to `crash.log.1` at 1 MB.
+
+The files are readable by you only (0600). They hold no file contents, typed text, messages or
+passwords: thread names, the program's own step names and code addresses. The home folder is
+written as `~`.
+
+**The window hangs?** Write every thread's stack into `crash.log`, and the program goes on:
+
+```sh
+kill -USR1 <pid>        # Linux, macOS; the pid is in crash.log's last start line
+```
+
+On Windows, in PowerShell, with the pid from crash.log (it lists every thread by name, without
+stacks):
+
+```powershell
+[System.Threading.EventWaitHandle]::OpenExisting('Local\axross-amp-diag-<pid>').Set()
+```
+
+When the window stops answering for 5 seconds (a frame that does not end, or a frame asked for
+that does not come), the program writes one such dump by itself and a warning to the log; once
+per hang. `AXROSS_DIAG_STALL_SECS=N` changes the 5 seconds (`0`: off).
+
+The release programs carry no symbol names, so a stack shows `axross-amp+0x1a2b3c`. Those offsets
+match a build of the same version with `CARGO_PROFILE_RELEASE_STRIP=false`; `addr2line -f -C -e
+<that build> 0x1a2b3c` (Linux) or `atos` (macOS) names the functions. The step names
+(`phases: frame > ui > …`) usually say enough without that. Please attach `crash.log` to a bug
+report about a hang or a crash.
+
 
 ## Updates
 

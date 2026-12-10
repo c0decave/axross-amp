@@ -7292,6 +7292,9 @@ impl eframe::App for App {
     /// saved. eframe calls this also while the window is minimised or
     /// covered (and `ui` is not called at all).
     fn logic(&mut self, ctx: &egui::Context, _frame: &mut eframe::Frame) {
+        // (the GUI-stall watchdog's heartbeat, also while minimised: src/diag.rs)
+        let _frame = crate::diag::heartbeat();
+        let _phase = crate::diag::phase("logic");
         drop_held_repeats(ctx);
         // (a change of the layout waiting its turn; the picture's colours)
         self.pump_layout(ctx);
@@ -7351,6 +7354,9 @@ impl eframe::App for App {
     }
 
     fn ui(&mut self, ui: &mut Ui, frame: &mut eframe::Frame) {
+        // (the GUI-stall watchdog's heartbeat: src/diag.rs)
+        let _frame = crate::diag::heartbeat();
+        let _phase = crate::diag::phase("ui");
         crate::offload::frame_begun();
         // a font that panics as a text is laid out or drawn - a damaged
         // file no check foresaw - does not end the program: the fonts of

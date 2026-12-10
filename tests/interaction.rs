@@ -74,7 +74,11 @@ fn buttons_keys_equalizer_playlist_url_and_dropped_files() {
         .with_size(egui::vec2(620.0, 860.0))
         .with_step_dt(0.05)
         .build_eframe(move |cc| App::new(cc, vec![folder.clone()]));
+    let frames = axross_amp::diag::frames();
     settle(&mut harness, 10);
+    // (every frame - logic and ui - is a heartbeat of the GUI-stall
+    // watchdog: src/diag.rs)
+    assert!(axross_amp::diag::frames() >= frames + 20);
 
     // the folder came in, walked and sorted; the first track is loaded and wanted
     let s = harness.state().snapshot();

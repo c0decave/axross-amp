@@ -4,6 +4,18 @@ axross-amp is axross's Media Player as a program of its own, in Rust. The
 versions before 0.14.0 were not published; they are listed so the history
 reads whole.
 
+## Unreleased
+
+### Added
+- **Logs and crash reports** (docs/README-extended.md, "Logs and crash reports"): a log file
+  (`~/.local/state/axross-amp/logs/axross-amp.log`, macOS `~/Library/Logs/axross-amp`, Windows
+  `%LOCALAPPDATA%\axross-amp\logs`; 0600, five files of 5 MB) and `--debug`; `crash.log` beside
+  it with a line for every start and every panic with its stack; `kill -USR1 <pid>` (Linux,
+  macOS) writes every thread's stack there and the player goes on (Windows: a named event, the
+  threads' names); and when the window stops answering for 5 s, one such dump by itself. The
+  same module as the other axross Rust tools (axross-shared `diag/diag.rs`, kept by
+  `kit.lock`); no new dependency.
+
 ## 0.17.4 - 2026-12-09
 
 Quit and Ctrl+Q (⌘Q), serde_json 1.0.157 and serde 1.0.228.

@@ -456,6 +456,7 @@ dependencies = [
  "egui_system_font_provider",
  "image",
  "libc",
+ "log",
  "objc2 0.5.3",
  "ring",
  "rustfft",
