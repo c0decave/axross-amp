@@ -11,7 +11,7 @@ reads whole.
   (`~/.local/state/axross-amp/logs/axross-amp.log`, macOS `~/Library/Logs/axross-amp`, Windows
   `%LOCALAPPDATA%\axross-amp\logs`; 0600, five files of 5 MB) and `--debug`; `crash.log` beside
   it with a line for every start and every panic with its stack; `kill -USR1 <pid>` (Linux,
-  macOS) writes every thread's stack there and the player goes on (Windows: a named event, the
+  macOS) writes every thread (its own with stacks) there and the player goes on (Windows: a named event, the
   threads' names); and when the window stops answering for 5 s, one such dump by itself. The
   same module as the other axross Rust tools (axross-shared `diag/diag.rs`, kept by
   `kit.lock`); no new dependency.
