@@ -596,6 +596,9 @@ impl Scanner {
         let _ = std::thread::Builder::new()
             .name("amp-scan".into())
             .spawn(move || {
+                crate::diag::register_thread();
+                let _phase = crate::diag::phase("scan a folder");
+
                 let mut sent = 0usize;
                 while let Ok(path) = paths.recv() {
                     let result = crate::engine::probe(&path).map(|info| tags_of(&info));
@@ -1481,6 +1484,9 @@ impl App {
         let spawned = std::thread::Builder::new()
             .name("amp-add".into())
             .spawn(move || {
+                crate::diag::register_thread();
+                let _phase = crate::diag::phase("add files");
+
                 let collected = playlist::collect_with(&args, &mut |n| {
                     let _ = tx.send(AddMessage::Found(n));
                     ctx.request_repaint();
@@ -7376,6 +7382,8 @@ impl eframe::App for App {
     }
 
     fn on_exit(&mut self) {
+        // (the window closes: the stall watchdog stops - src/diag.rs)
+        crate::diag::gui_closed();
         self.put_back_on_quit();
         self.save(true);
         #[cfg(target_os = "linux")]

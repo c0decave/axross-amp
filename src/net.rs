@@ -565,7 +565,11 @@ pub fn open(
         let reader = response.body;
         thread::Builder::new()
             .name("amp-net".into())
-            .spawn(move || pump(reader, metaint, tx, t, e, [c, g]))
+            .spawn(move || {
+                crate::diag::register_thread();
+                let _phase = crate::diag::phase("radio request");
+                pump(reader, metaint, tx, t, e, [c, g])
+            })
             .map_err(|e| e.to_string())?;
         return Ok((
             answer,

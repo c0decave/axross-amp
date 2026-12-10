@@ -141,6 +141,7 @@ fn run(
         .arg(music)
         .env("DISPLAY", format!(":{display}"))
         .env("HOME", home)
+        .env("XDG_STATE_HOME", home.join("state"))
         .env("XDG_CONFIG_HOME", home.join(".config"))
         .env("XDG_RUNTIME_DIR", &runtime)
         .env("ALSA_CONFIG_PATH", "/usr/share/alsa/alsa.conf")
@@ -181,6 +182,18 @@ fn run(
     std::thread::sleep(Duration::from_secs(3));
     let idle = (cpu_seconds(pid) - c2) / t2.elapsed().as_secs_f64();
     let said = std::fs::read_to_string(home.join(format!("app-{face}.log"))).unwrap_or_default();
+    // (an end-to-end freeze check for free: the GUI-stall watchdog was on all
+    // along - src/diag.rs - and wrote no stall)
+    let crash =
+        std::fs::read_to_string(home.join("state/axross-amp/logs/crash.log")).unwrap_or_default();
+    assert!(
+        crash.contains("--- axross-amp "),
+        "{face}: no crash.log header: {crash}"
+    );
+    assert!(
+        !crash.contains("thread dump (GUI stall"),
+        "{face}: a GUI stall: {crash}"
+    );
     Run {
         face,
         fps: (f1 - f0) as f64 / secs,
@@ -313,6 +326,7 @@ fn sigterm_closes_the_window_as_its_close_button_does() {
         .args(["--new-instance", "--foreground"])
         .env("DISPLAY", format!(":{display}"))
         .env("HOME", &home)
+        .env("XDG_STATE_HOME", home.join("state"))
         .env("XDG_CONFIG_HOME", home.join(".config"))
         .env("XDG_RUNTIME_DIR", &runtime)
         .env_remove("DBUS_SESSION_BUS_ADDRESS")
@@ -379,6 +393,7 @@ fn a_missing_window_library_is_said_not_a_panic() {
         .env_remove("WAYLAND_DISPLAY")
         .env_remove("WINIT_UNIX_BACKEND")
         .env("HOME", &*home)
+        .env("XDG_STATE_HOME", home.join("state"))
         .env("XDG_CONFIG_HOME", home.join(".config"))
         .env("XDG_RUNTIME_DIR", &runtime)
         .env("LD_LIBRARY_PATH", format!("{}:{old}", hide.display()))
@@ -434,6 +449,7 @@ fn a_start_without_usable_graphics_says_what_can_be_tried() {
         .env_remove("WAYLAND_DISPLAY")
         .env("WGPU_BACKEND", "dx12")
         .env("HOME", &*home)
+        .env("XDG_STATE_HOME", home.join("state"))
         .env("XDG_CONFIG_HOME", home.join(".config"))
         .env("XDG_RUNTIME_DIR", &runtime)
         .env_remove("DBUS_SESSION_BUS_ADDRESS")

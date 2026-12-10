@@ -92,7 +92,11 @@ impl Meters {
         let (r, t, s, st) = (readings.clone(), track.clone(), stop.clone(), stall.clone());
         let _ = std::thread::Builder::new()
             .name("amp-meters".into())
-            .spawn(move || run(&shared, &r, &t, &s, &st));
+            .spawn(move || {
+                crate::diag::register_thread();
+                let _phase = crate::diag::phase("meters");
+                run(&shared, &r, &t, &s, &st)
+            });
         Meters {
             readings,
             track,

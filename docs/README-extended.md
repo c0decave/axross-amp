@@ -282,8 +282,8 @@ axross-amp --foreground song.flac   # stays in the terminal (-F)
 Started from a terminal (Linux, macOS) the player goes to the background:
 the prompt comes back at once and the player goes on after the terminal is
 closed (a session of its own, no hang-up; what it says goes to
-`~/.cache/axross-amp/axross-amp.log`, on macOS
-`~/Library/Caches/axross-amp/axross-amp.log`). A start that fails - no
+`~/.cache/axross-amp/detached.log`, on macOS
+`~/Library/Caches/axross-amp/detached.log`). A start that fails - no
 display, say - is not lost: the terminal waits up to two seconds for the
 window; where the player ended without it, the log's last lines are printed
 and the exit status is 1; where it is still starting after two seconds, it
@@ -417,7 +417,7 @@ second disconnect right after that try, while nothing plays, stops them.
 
 The tab shows the state next to the switch and in the device's row: *kept
 connected*, *reconnecting: attempt 3 in 8 s*, or *keep connected paused*
-and why. The log (`~/.cache/axross-amp/axross-amp.log`) says when that
+and why. The detached log (`~/.cache/axross-amp/detached.log`) says when that
 changes, with the address masked (`XX:XX:XX:XX:EE:01`). Every D-Bus call
 runs on a thread of its own; a missing or hanging bus never holds up the
 window, also not at the start (the client starts at once when a device is
@@ -463,18 +463,19 @@ The log files are in
 
 The files are readable by you only (0600). They hold no file contents, typed text, messages or
 passwords: thread names, the program's own step names and code addresses. The home folder is
-written as `~`.
+written as `~`. (`~/.cache/axross-amp/detached.log` is another file: what a start from a terminal said
+while it went to the background.)
 
-**The window hangs?** Write every thread into `crash.log`, and the program goes on. The program's own threads come
-with their stacks; threads of libraries (audio, graphics drivers) are never interrupted, only
+**The window hangs?** Write every thread into `crash.log`, and the program goes on. The
+program's own threads come with their stacks; threads of libraries (audio, graphics drivers) are never interrupted, only
 listed with their state:
 
 ```sh
-kill -USR1 <pid>        # Linux, macOS; the pid is in crash.log's last start line
+kill -USR1 <pid>        # Linux, macOS; pgrep -f axross-amp lists the pids
 ```
 
-On Windows, in PowerShell, with the pid from crash.log (it lists every thread by name, without
-stacks):
+On Windows, in PowerShell, the line from crash.log's start line of that run (it lists every
+thread by name, without stacks):
 
 ```powershell
 [System.Threading.EventWaitHandle]::OpenExisting('Local\axross-amp-diag-<pid>').Set()
@@ -482,7 +483,8 @@ stacks):
 
 When the window stops answering for 5 seconds (a frame that does not end, or a frame asked for
 that does not come), the program writes one such dump by itself and a warning to the log; once
-per hang. `AXROSS_DIAG_STALL_SECS=N` changes the 5 seconds (`0`: off).
+per hang. `AXROSS_DIAG_STALL_SECS=N` changes the 5 seconds (`0`: off). A program stopped
+(Ctrl+Z, a debugger) is not taken for a hang, and watching ends when the window closes.
 
 The release programs carry no symbol names, so a stack shows `axross-amp+0x1a2b3c`. Those offsets
 match a build of the same version with `CARGO_PROFILE_RELEASE_STRIP=false`; `addr2line -f -C -e

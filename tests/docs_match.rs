@@ -27,11 +27,11 @@ fn the_background_start_is_described_as_it_is() {
     let readme = flat(&read("docs/README-extended.md"));
     for (what, text) in [("--help", &help), ("README-extended", &readme)] {
         assert!(
-            text.contains("~/Library/Caches/axross-amp/axross-amp.log"),
+            text.contains("~/Library/Caches/axross-amp/detached.log"),
             "{what}: no macOS log path"
         );
         assert!(
-            text.contains("~/.cache/axross-amp/axross-amp.log"),
+            text.contains("~/.cache/axross-amp/detached.log"),
             "{what}: no Linux log path"
         );
     }
@@ -42,7 +42,7 @@ fn the_background_start_is_described_as_it_is() {
     assert!(readme.contains("the AppImage started from a terminal goes to the background"));
     // (the log path the code uses: on macOS dirs' cache dir, ~/Library/Caches)
     let path = axross_amp::detach::log_path();
-    assert!(path.ends_with("axross-amp/axross-amp.log"));
+    assert!(path.ends_with("axross-amp/detached.log"));
     #[cfg(target_os = "macos")]
     assert!(path.to_string_lossy().contains("Library/Caches"));
 }

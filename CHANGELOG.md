@@ -16,6 +16,9 @@ reads whole.
   same module as the other axross Rust tools (axross-shared `diag/diag.rs`, kept by
   `kit.lock`); no new dependency.
 - `--debug` keeps the player in the terminal, as `--foreground` does (src/detach.rs).
+- The log of a start from a terminal (what it said while going to the background) is now
+  `~/.cache/axross-amp/detached.log` (macOS `~/Library/Caches/axross-amp/detached.log`), so that
+  it is not taken for the program's log `axross-amp.log`.
 
 ## 0.17.4 - 2026-12-09
 

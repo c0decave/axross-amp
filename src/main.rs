@@ -25,8 +25,8 @@ A player already running (Linux) takes the files of a second start;
 --new-instance starts another one anyway.
 
 Started from a terminal it goes to the background and the prompt comes
-back; it writes to ~/.cache/axross-amp/axross-amp.log (macOS:
-~/Library/Caches/axross-amp/axross-amp.log). A start that fails within two
+back; it writes to ~/.cache/axross-amp/detached.log (macOS:
+~/Library/Caches/axross-amp/detached.log). A start that fails within two
 seconds is said there and then (exit status 1); one still starting after
 two seconds goes on in the background and says so (exit status 0).
 --foreground (-F) keeps it in the terminal, and so does --debug.
@@ -57,6 +57,9 @@ play it, Delete remove it, Ctrl+Z undo.
 The mouse wheel seeks over the position and sets the volume over its slider.";
 
 fn main() -> eframe::Result {
+    // (first, before any thread: SIGUSR1 - the thread dump - goes to diag's
+    // own thread only, never to a library's: src/diag.rs)
+    axross_amp::diag::early();
     // (Windows: the terminal it was started in, if any, for its output)
     #[cfg(windows)]
     attach_to_the_terminal();
@@ -302,6 +305,8 @@ fn main() -> eframe::Result {
         )
     };
     let started = caught(offloaded, run);
+    // (the window is gone: a slow end is no stall)
+    axross_amp::diag::gui_closed();
     // (the dedicated GPU asked for, and its graphics could not be set up:
     // once more in this process's place without asking - never no window
     // at all; not for an error of another kind - no display - which no

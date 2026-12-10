@@ -934,7 +934,11 @@ impl Mixer {
         let worker_volumes = volumes.clone();
         thread::Builder::new()
             .name("amp-mixer".into())
-            .spawn(move || worker(rx, worker_view, worker_wake, subscribe_jobs, worker_volumes))
+            .spawn(move || {
+                crate::diag::register_thread();
+                let _phase = crate::diag::phase("mixer");
+                worker(rx, worker_view, worker_wake, subscribe_jobs, worker_volumes)
+            })
             .expect("the mixer thread starts");
         let _ = jobs.send(Job::Refresh);
         Mixer {

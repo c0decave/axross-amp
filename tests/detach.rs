@@ -18,6 +18,7 @@ use std::time::{Duration, Instant};
 fn amp(home: &Path) -> Command {
     let mut c = Command::new(env!("CARGO_BIN_EXE_axross-amp"));
     c.env("HOME", home)
+        .env("XDG_STATE_HOME", home.join("state"))
         .env("XDG_CACHE_HOME", home.join("cache"))
         .env("XDG_CONFIG_HOME", home.join("config"))
         // (no session bus but one a test names: without the address the bus
@@ -173,7 +174,7 @@ fn a_start_that_fails_says_why() {
     assert_eq!(out.status.code(), Some(1), "{out:?}");
     let err = String::from_utf8_lossy(&out.stderr);
     assert!(err.contains("could not start"), "{err}");
-    assert!(err.contains("axross-amp.log"), "{err}");
+    assert!(err.contains("detached.log"), "{err}");
 }
 
 #[cfg(target_os = "linux")]
@@ -260,6 +261,7 @@ fn updated_program(home: &Path) -> (std::path::PathBuf, Vec<u8>) {
 fn updated_command(home: &Path, program: &Path) -> Command {
     let mut c = Command::new(program);
     c.env("HOME", home)
+        .env("XDG_STATE_HOME", home.join("state"))
         .env("XDG_CACHE_HOME", home.join("cache"))
         .env("XDG_CONFIG_HOME", home.join("config"))
         .env("AXROSS_AMP_NO_UPDATE_CHECK", "1")
@@ -540,7 +542,7 @@ fn the_copy_in_the_background_keeps_its_way_back_to_the_integrated_gpu() {
         "{env:?}"
     );
     let log =
-        std::fs::read_to_string(home.join("cache/axross-amp/axross-amp.log")).unwrap_or_default();
+        std::fs::read_to_string(home.join("cache/axross-amp/detached.log")).unwrap_or_default();
     assert!(log.contains("again on the integrated one"), "{log}");
     unsafe {
         libc::kill(pid as i32, libc::SIGTERM);

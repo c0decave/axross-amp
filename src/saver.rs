@@ -63,6 +63,9 @@ impl Saver {
         let _ = std::thread::Builder::new()
             .name("amp-saver".into())
             .spawn(move || {
+                crate::diag::register_thread();
+                let _phase = crate::diag::phase("save the state");
+
                 let mut base = Some(base);
                 #[cfg(target_os = "linux")]
                 let mut covers = crate::mpris::Covers::default();

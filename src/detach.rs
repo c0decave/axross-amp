@@ -34,7 +34,7 @@ pub const CHILD: &str = "AXROSS_AMP_DETACHED";
 pub(crate) const READY_FD: &str = "AXROSS_AMP_READY_FD";
 
 /// Where a detached player writes what it says: `~/.cache/axross-amp/
-/// axross-amp.log` (macOS: `~/Library/Caches/axross-amp/axross-amp.log`; or
+/// detached.log` (macOS: `~/Library/Caches/axross-amp/detached.log`; or
 /// a folder of the user's own in the temporary directory).
 pub fn log_path() -> PathBuf {
     // (no cache folder: the user's own under the temporary one - a log in
@@ -44,7 +44,7 @@ pub fn log_path() -> PathBuf {
             || crate::private_dir::private_temp("axross-amp"),
             |d| d.join("axross-amp"),
         )
-        .join("axross-amp.log")
+        .join("detached.log")
 }
 
 /// Whether this process is the detached child.
