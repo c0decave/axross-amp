@@ -111,7 +111,10 @@ fn the_readme_opens_with_screenshots_then_punchlines_then_quickstart() {
     let warning = at("**Photosensitivity warning.**");
     assert!(screenshots < gallery, "the gallery before the hero");
     assert!(gallery < why, "the pitch before the screenshots");
-    assert!(why < punchlines && punchlines < quickstart, "the punchlines out of place");
+    assert!(
+        why < punchlines && punchlines < quickstart,
+        "the punchlines out of place"
+    );
     assert!(quickstart < warning, "the warning before the quickstart");
     // (macOS 15 no longer opens an app it has not checked by right-click →
     // Open: System Settings → Privacy & Security → Open Anyway)
@@ -130,7 +133,10 @@ fn the_readme_opens_with_screenshots_then_punchlines_then_quickstart() {
         .count();
     assert_eq!(count, 10);
     // (short: the details are in the extended README)
-    assert!(text.lines().count() <= 90, "the README is longer than 90 lines");
+    assert!(
+        text.lines().count() <= 90,
+        "the README is longer than 90 lines"
+    );
 }
 
 /// `--help` names --version and the keys F11, Esc and Ctrl+F (review 11).
