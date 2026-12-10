@@ -29,9 +29,9 @@ back; it writes to ~/.cache/axross-amp/axross-amp.log (macOS:
 ~/Library/Caches/axross-amp/axross-amp.log). A start that fails within two
 seconds is said there and then (exit status 1); one still starting after
 two seconds goes on in the background and says so (exit status 0).
---foreground (-F) keeps it in the terminal. --version says which version
-it is, --help (-h) this, --adapters every graphics adapter found and the
-one the window would draw with. (--self-test and --after-update are the
+--foreground (-F) keeps it in the terminal, and so does --debug.
+--version says which version it is, --help (-h) this, --adapters every
+graphics adapter found and the one the window would draw with. (--self-test and --after-update are the
 updater's: a new release run once before it is put in place, and started
 by Restart now.)
 

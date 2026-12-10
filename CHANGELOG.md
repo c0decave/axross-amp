@@ -15,6 +15,7 @@ reads whole.
   threads' names); and when the window stops answering for 5 s, one such dump by itself. The
   same module as the other axross Rust tools (axross-shared `diag/diag.rs`, kept by
   `kit.lock`); no new dependency.
+- `--debug` keeps the player in the terminal, as `--foreground` does (src/detach.rs).
 
 ## 0.17.4 - 2026-12-09
 

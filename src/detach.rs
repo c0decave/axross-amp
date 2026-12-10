@@ -52,15 +52,26 @@ pub fn is_child() -> bool {
     std::env::var_os(CHILD).is_some()
 }
 
+/// The options that keep a start in the terminal: --foreground / -F, and
+/// --debug, which writes the log to the terminal too.
+pub const STAY: &[&str] = &["--foreground", "-F", "--debug"];
+
+/// Whether `args` ask to stay in the terminal ([`STAY`]).
+pub fn stays(args: &[String]) -> bool {
+    args.iter()
+        .take_while(|a| *a != "--")
+        .any(|a| STAY.contains(&a.as_str()))
+}
+
 /// Whether a start with `args` goes to the background: on Unix, from a
 /// terminal (stdin, stdout or stderr one; AXROSS_AMP_ASSUME_TTY in the
-/// tests), not with --foreground / -F, not as the child itself.
+/// tests), not with --foreground / -F / --debug, not as the child itself.
 pub fn wanted(args: &[String]) -> bool {
     use std::io::IsTerminal;
     if !cfg!(unix) || is_child() {
         return false;
     }
-    if args.iter().any(|a| a == "--foreground" || a == "-F") {
+    if stays(args) {
         return false;
     }
     std::env::var_os("AXROSS_AMP_ASSUME_TTY").is_some()
@@ -291,5 +302,24 @@ impl ReadyPipe {
 
     pub fn wait(self, _wait: std::time::Duration) -> Readiness {
         Readiness::Starting
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::stays;
+
+    fn args(s: &str) -> Vec<String> {
+        s.split_whitespace().map(String::from).collect()
+    }
+
+    #[test]
+    fn foreground_and_debug_stay_in_the_terminal() {
+        assert!(stays(&args("--foreground a.flac")));
+        assert!(stays(&args("-F")));
+        assert!(stays(&args("--debug a.flac")));
+        assert!(!stays(&args("a.flac --new-instance")));
+        // (after `--` an argument is a file's name)
+        assert!(!stays(&args("-- --debug")));
     }
 }

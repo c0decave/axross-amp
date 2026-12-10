@@ -290,7 +290,7 @@ and the exit status is 1; where it is still starting after two seconds, it
 goes on in the background, the terminal says so ("starting in the
 background", with the log's path) and the exit status is 0 - whether it then
 came up is in the log. `--foreground` (`-F`) keeps it in the terminal, as
-before; `--help` and `--version` never go; started from a desktop entry or a
+before, and so does `--debug` (it writes the log to the terminal too); `--help` and `--version` never go; started from a desktop entry or a
 file manager (no terminal) it simply runs; the AppImage started from a
 terminal goes to the background as the binary does (from a file manager it
 simply runs); a second start that hands its files to the player already running

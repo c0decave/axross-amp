@@ -102,7 +102,8 @@ fn from_a_terminal_it_goes_to_the_background_and_stays() {
 #[test]
 fn foreground_stays_in_the_terminal() {
     let home = Scratch::new("detach-fg");
-    for flag in ["--foreground", "-F"] {
+    // (--debug writes the log to the terminal: it stays there too)
+    for flag in ["--foreground", "-F", "--debug"] {
         let started = Instant::now();
         let out = amp(&home)
             .args([flag, "--new-instance"])
