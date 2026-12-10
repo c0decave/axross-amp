@@ -1,6 +1,6 @@
 # Known limitations
 
-Back to the [README](../README.md) - everything in detail: the [extended README](README-extended.md).
+Back to the [README](../README.md) - the overview: the [extended README](README-extended.md).
 
 - **Updates** (Options › Check for updates…, from 0.15.0): tried against a
   fake GitHub only (its API, its redirects, signed and badly signed

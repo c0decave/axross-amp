@@ -1,6 +1,6 @@
 # Themes
 
-Back to the [README](../README.md) - everything in detail: the [extended README](README-extended.md).
+Back to the [README](../README.md) - the overview: the [extended README](README-extended.md).
 
 **Themes** for the window (⚙ → Theme), twelve, each a set of design tokens
 (grounds, cards, text, secondary text, the accent with its hover and pressed

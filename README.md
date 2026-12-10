@@ -58,7 +58,7 @@ axross-amp --adapters                     # list the graphics adapters, for a bu
 
 Keys: Space plays and pauses, V changes the face, D shows the pictures on
 another display, F11 is full screen, Ctrl+Q (⌘Q) quits. All keys and options:
-[Use](docs/README-extended.md#use). Updates come through *Options › Check for
+[Keys](docs/KEYS.md). Updates come through *Options › Check for
 updates…*, signed and self-tested: [Updates](docs/README-extended.md#updates).
 
 ## Photosensitivity
@@ -71,7 +71,7 @@ updates…*, signed and self-tested: [Updates](docs/README-extended.md#updates).
 
 ## More
 
-- **[Extended README](docs/README-extended.md)** - every feature, install details, keys, graphics, Bluetooth, updates, build, tests
+- **[Extended README](docs/README-extended.md)** - the overview of every area, with a page each for install, keys, sound, the window, graphics, Bluetooth, updates, building
 - [Faces](docs/FACES.md) · [Designs](docs/DESIGNS.md) · [Themes](docs/THEMES.md) · [Show on display](docs/DISPLAY.md) · [Known limitations](docs/LIMITATIONS.md) · [Changelog](CHANGELOG.md)
 - Build from source: `cargo build --release` ([Build](docs/README-extended.md#build))
 - Bugs and questions: [GitHub issues](https://github.com/c0decave/axross-amp/issues) (paste `axross-amp --adapters` for graphics problems)

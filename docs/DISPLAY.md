@@ -1,6 +1,6 @@
 # Show on display
 
-Back to the [README](../README.md) - everything in detail: the [extended README](README-extended.md).
+Back to the [README](../README.md) - the overview: the [extended README](README-extended.md).
 
 **Show on display** (⚙ → Show on display, or D): the pictures on a monitor
 of their own - a TV over HDMI, a projector - full screen and borderless,

@@ -1,10 +1,10 @@
 # Releasing axross-amp
 
-Back to the [README](../README.md) - everything in detail: the [extended README](README-extended.md).
+Back to the [README](../README.md) - the overview: the [extended README](README-extended.md).
 
 A release is built by CI and signed by the maintainer: the signing key never
 goes to CI, into a repository or into a package. The player's update
-([Updates](README-extended.md#updates), src/update.rs) takes no release
+([Updates](UPDATES.md), src/update.rs) takes no release
 without a valid signature of its `SHA256SUMS` by a key pinned in the
 program (`TRUSTED_KEYS`).
 

@@ -15,7 +15,7 @@ fn flat(text: &str) -> String {
     text.split_whitespace().collect::<Vec<_>>().join(" ")
 }
 
-/// `--help` and the README give macOS's log path, and say a start still
+/// `--help` and the keys page give macOS's log path, and say a start still
 /// going after two seconds exits 0 (not "exits 1" alone).
 #[test]
 fn the_background_start_is_described_as_it_is() {
@@ -24,8 +24,8 @@ fn the_background_start_is_described_as_it_is() {
         .output()
         .unwrap();
     let help = flat(&String::from_utf8_lossy(&help.stdout));
-    let readme = flat(&read("docs/README-extended.md"));
-    for (what, text) in [("--help", &help), ("README-extended", &readme)] {
+    let readme = flat(&read("docs/KEYS.md"));
+    for (what, text) in [("--help", &help), ("KEYS", &readme)] {
         assert!(
             text.contains("~/Library/Caches/axross-amp/axross-amp.log"),
             "{what}: no macOS log path"
@@ -115,7 +115,7 @@ fn the_readme_opens_with_screenshots_then_punchlines_then_quickstart() {
     assert!(quickstart < warning, "the warning before the quickstart");
     // (macOS 15 no longer opens an app it has not checked by right-click →
     // Open: System Settings → Privacy & Security → Open Anyway)
-    for doc in ["README.md", "docs/README-extended.md"] {
+    for doc in ["README.md", "docs/README-extended.md", "docs/INSTALL.md"] {
         let text = read(doc);
         assert!(
             !text.contains("right-click → Open"),

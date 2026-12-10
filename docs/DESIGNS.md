@@ -1,6 +1,6 @@
 # Designs
 
-Back to the [README](../README.md) - everything in detail: the [extended README](README-extended.md).
+Back to the [README](../README.md) - the overview: the [extended README](README-extended.md).
 
 **Designs** for the window (⚙ → Design), ten, apart from the themes (any
 design in any theme). Each is a layout of its own over the same player -

@@ -1,6 +1,6 @@
 # Faces (visualizations)
 
-Back to the [README](../README.md) - everything in detail: the [extended README](README-extended.md).
+Back to the [README](../README.md) - the overview: the [extended README](README-extended.md).
 
 > **Photosensitivity warning.** The pictures move with the music; see
 > [Photosensitivity](FLASH_SAFETY.md) before watching them.

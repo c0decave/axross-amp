@@ -1,6 +1,6 @@
 # Photosensitivity
 
-Back to the [README](../README.md) - everything in detail: the [extended README](README-extended.md).
+Back to the [README](../README.md) - the overview: the [extended README](README-extended.md).
 
 **Warning.** The pictures move with the music, and moving, flashing pictures
 and stripes can bring on seizures in people with photosensitive epilepsy -
