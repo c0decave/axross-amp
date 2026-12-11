@@ -335,6 +335,8 @@ impl Read for StopRead {
                 {
                     continue;
                 }
+                // (a signal to this thread: a read with a timeout is not restarted)
+                Err(e) if e.kind() == io::ErrorKind::Interrupted => continue,
                 other => return other,
             }
         }
@@ -429,6 +431,9 @@ fn icy_request(url: &str, stops: &Stops) -> Result<Response, String> {
         match socket.read(&mut byte) {
             Ok(1) => head.push(byte[0]),
             Ok(_) => return Err("the server closed the connection".into()),
+            // (a signal to this thread - a socket read with a timeout is not
+            // restarted - is no failure of the server's)
+            Err(e) if e.kind() == std::io::ErrorKind::Interrupted => continue,
             Err(e) => return Err(e.to_string()),
         }
     }
