@@ -1,0 +1,2 @@
+scripts/kit/** -text
+src/diag.rs -text
