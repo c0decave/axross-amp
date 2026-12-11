@@ -129,7 +129,14 @@ fn buttons_keys_equalizer_playlist_url_and_dropped_files() {
     assert!(!harness.state().snapshot().muted);
     let face = harness.state().mode();
     harness.key_press(Key::V);
-    settle(&mut harness, 2);
+    // (the step comes at the window's turn - at most THEME_EVERY after the
+    // last one, which a cover or a font coming in may have just taken)
+    for _ in 0..30 {
+        settle(&mut harness, 1);
+        if harness.state().mode() != face {
+            break;
+        }
+    }
     assert_ne!(harness.state().mode(), face);
 
     // a click on the picture: the next face (once it cannot be a double-click);
