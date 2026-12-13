@@ -146,11 +146,12 @@ fn run(
         .env("XDG_RUNTIME_DIR", &runtime)
         .env("ALSA_CONFIG_PATH", "/usr/share/alsa/alsa.conf")
         .env("AMP_STATS", &stats)
-        // (the watchdog asks an idle window for one frame every limit - its
-        // documented cost, docs/LOGS.md; in a debug build on llvmpipe one
-        // plasma frame took 160 ms, so the 3 s at rest that held one read
-        // 5 % - a ping, not the player. At 30 s none falls into the run, and
-        // a frame that hangs that long is still caught below)
+        // (the watchdog asks a window that has come to rest for a frame one
+        // limit after its last - docs/LOGS.md; in a debug build on llvmpipe
+        // one plasma frame took 160 ms, so the 3 s at rest that held that
+        // first request read 5 % - a ping, not the player. At 30 s none falls
+        // into the run, and a frame that hangs that long is still caught
+        // below; how seldom a window at rest is asked: the last test here)
         .env("AXROSS_DIAG_STALL_SECS", "30")
         .env_remove("AMP_GPU_SHADERS")
         .env_remove("DBUS_SESSION_BUS_ADDRESS")
@@ -484,4 +485,128 @@ fn a_start_without_usable_graphics_says_what_can_be_tried() {
         assert!(said.contains(word), "{word} is not in:\n{said}");
     }
     assert!(!said.contains("panicked"), "{said}");
+}
+
+/// The GUI-stall watchdog at rest (src/diag.rs, docs/LOGS.md): a window
+/// nobody uses is asked for a frame ever less often - with a limit of 1 s
+/// after 1, 2, 4, 8 s - not once every limit, which on a software renderer
+/// was a few percent of a CPU for nothing. And the kernel's view the
+/// watchdog goes by in the meantime holds for the real window: at rest its
+/// thread sleeps in a wait for events (poll, epoll), which is what tells an
+/// idle window from one that hangs between two frames.
+#[test]
+#[cfg(all(
+    target_os = "linux",
+    any(target_arch = "x86_64", target_arch = "aarch64")
+))]
+fn at_rest_the_watchdog_asks_for_few_frames_and_sees_the_window_wait_for_events() {
+    let xvfb = ["/usr/bin/Xvfb", "/usr/local/bin/Xvfb"]
+        .into_iter()
+        .map(PathBuf::from)
+        .find(|p| p.exists());
+    let Some(xvfb) = xvfb else {
+        let message = "SKIPPED: no Xvfb - the watchdog at rest was not measured";
+        assert!(std::env::var_os("AMP_REQUIRE_X").is_none(), "{message}");
+        eprintln!("\n*** {message} ***\n");
+        return;
+    };
+    let home = player::Scratch::new("real-window-rest");
+    let display = 40 + (std::process::id() + 23) % 50;
+    let _x = Killed(
+        Command::new(xvfb)
+            .arg(format!(":{display}"))
+            .args(["-screen", "0", "1280x1024x24"])
+            .stdout(Stdio::null())
+            .stderr(Stdio::null())
+            .spawn()
+            .expect("Xvfb starts"),
+    );
+    std::thread::sleep(Duration::from_secs(1));
+    let runtime = home.join("runtime");
+    std::fs::create_dir_all(&runtime).unwrap();
+    let stats = home.join("stats");
+    let mut command = Command::new(env!("CARGO_BIN_EXE_axross-amp"));
+    command
+        .args(["--new-instance", "--foreground"])
+        .env("DISPLAY", format!(":{display}"))
+        .env("HOME", &*home)
+        .env("XDG_STATE_HOME", home.join("state"))
+        .env("XDG_CONFIG_HOME", home.join(".config"))
+        .env("XDG_RUNTIME_DIR", &runtime)
+        .env("ALSA_CONFIG_PATH", "/usr/share/alsa/alsa.conf")
+        .env("AMP_STATS", &stats)
+        .env("AXROSS_AMP_NO_UPDATE_CHECK", "1")
+        .env("AXROSS_DIAG_STALL_SECS", "1")
+        .env_remove("DBUS_SESSION_BUS_ADDRESS")
+        .stdout(Stdio::null())
+        .stderr(std::fs::File::create(home.join("app.log")).unwrap());
+    let syslib = Path::new("/root/venvs/syslib/usr/lib/x86_64-linux-gnu");
+    if syslib.exists() {
+        let old = std::env::var("LD_LIBRARY_PATH").unwrap_or_default();
+        command.env("LD_LIBRARY_PATH", format!("{old}:{}", syslib.display()));
+    }
+    let app = Killed(command.spawn().expect("the player starts"));
+    let pid = app.0.id();
+    let up = Instant::now() + Duration::from_secs(60);
+    while frames(&stats) == 0 && Instant::now() < up {
+        std::thread::sleep(Duration::from_millis(100));
+    }
+    assert!(frames(&stats) > 0, "no window came up");
+    // 10 s to come to rest (what the start still draws, and the requests of
+    // 1, 2 and 4 s after the last frame, fall in here), then 16 s counted:
+    // a request or two, 8 and 16 s after the one before - every second it
+    // would be sixteen, each answered with two frames
+    std::thread::sleep(Duration::from_secs(10));
+    let before = frames(&stats);
+    // (the window's thread is the process's first: its tid is the pid)
+    let waits: &[i64] = if cfg!(target_arch = "x86_64") {
+        &[7, 23, 232, 270, 271, 281, 441]
+    } else {
+        &[22, 72, 73, 441]
+    };
+    let (mut seen, mut waiting) = (0u32, 0u32);
+    let started = Instant::now();
+    while started.elapsed() < Duration::from_secs(16) {
+        if let Ok(text) = std::fs::read_to_string(format!("/proc/{pid}/task/{pid}/syscall")) {
+            seen += 1;
+            let nr = text
+                .split_whitespace()
+                .next()
+                .and_then(|n| n.parse::<i64>().ok());
+            if nr.is_some_and(|n| waits.contains(&n)) {
+                waiting += 1;
+            }
+        }
+        std::thread::sleep(Duration::from_millis(100));
+    }
+    let drawn = frames(&stats) - before;
+    println!(
+        "at rest, asked every 1 s at first: {drawn} frames in 16 s; its thread in a wait for events {waiting} of {seen} times"
+    );
+    let said = tail(
+        &std::fs::read_to_string(home.join("app.log")).unwrap_or_default(),
+        6,
+    );
+    let crash =
+        std::fs::read_to_string(home.join("state/axross-amp/logs/crash.log")).unwrap_or_default();
+    assert!(
+        crash.contains("--- axross-amp "),
+        "no crash.log header: {crash}"
+    );
+    assert!(
+        !crash.contains("thread dump (GUI stall"),
+        "a window at rest taken for a hang: {crash}"
+    );
+    assert!(
+        drawn <= 10,
+        "{drawn} frames in 16 s at rest: the watchdog asks an idle window as often as one in use; it said:\n{said}"
+    );
+    if seen == 0 {
+        eprintln!("\n*** SKIPPED: /proc/<pid>/task/<tid>/syscall cannot be read here ***\n");
+    } else {
+        assert!(
+            waiting * 10 >= seen * 9,
+            "the window's thread at rest was in a wait for events only {waiting} of {seen} times"
+        );
+    }
 }

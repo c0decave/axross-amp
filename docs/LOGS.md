@@ -45,9 +45,14 @@ kill -USR1 <pid>        # Linux, macOS; pgrep -f axross-amp lists the pids
   seconds, a frame asked for that does not come within 5 more - the program writes one such dump
   by itself and a warning to the log; once per hang.
 - `AXROSS_DIAG_STALL_SECS=N` changes the 5 seconds (`0`: off).
-- Its cost: an idle window draws one frame every 5 seconds (the one asked for). On a GPU that is
-  nothing to speak of; on a software renderer (llvmpipe) it is about one frame's CPU time per
-  5 s.
+- Its cost at rest is next to nothing: a window nobody uses and nothing moves in is asked for a
+  frame after 5 s, then after 10, 20, 40 and from then on every 60 s; using the window again
+  puts that back to 5 s.
+- A hang is found as fast as before all the same: inside a frame always after 5 s; between two
+  frames of a window at rest, Linux (x86_64, aarch64) sees at once that the window's thread is
+  no longer waiting for events and asks right then. On macOS and Windows - and for a hang inside
+  the wait for events itself - a window at rest reports it with the next frame asked for, at
+  most 65 s later; `kill -USR1` (above) writes the dump at any time.
 - A program stopped (Ctrl+Z, a debugger) is not taken for a hang; watching ends when the window
   closes.
 
