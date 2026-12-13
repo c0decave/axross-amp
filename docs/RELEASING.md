@@ -22,7 +22,9 @@ program (`TRUSTED_KEYS`).
 ## Steps
 
 1. The version in `Cargo.toml`, a `## X.Y.Z - DATE` section in
-   `CHANGELOG.md`; the tests (`cargo test`) and the supply-chain gate
+   `CHANGELOG.md`, a `<release>` entry at the top of
+   `packaging/linux/io.github.c0decave.axross-amp.metainfo.xml` (the
+   distributions' AppStream data; `tests/packaging.rs` checks it); the tests (`cargo test`) and the supply-chain gate
    (`security/supply-chain-cargo.toml`) pass; the not-public check of the
    tree to be pushed passes.
 2. Tag `vX.Y.Z` and push the tag: `.github/workflows/release.yml` runs the

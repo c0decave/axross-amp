@@ -1,0 +1,80 @@
+.\" SPDX-License-Identifier: Apache-2.0
+.\" The options are those of `axross-amp --help` (src/main.rs);
+.\" tests/packaging.rs checks that every one of them is here.
+.TH AXROSS-AMP 1 "2026-12-13" "axross-amp 0.17" "User Commands"
+.SH NAME
+axross-amp \- music player with an equalizer, visualizations, a mixer and Bluetooth
+.SH SYNOPSIS
+.B axross-amp
+.RB [ \-\-foreground ]
+.RB [ \-\-new\-instance ]
+.RI [ FILE | FOLDER | PLAYLIST | URL ]...
+.br
+.B axross-amp
+.BR \-\-help " | " \-\-version " | " \-\-adapters
+.SH DESCRIPTION
+.B axross-amp
+plays local audio (MP3, FLAC, Ogg Vorbis, Opus, AAC/M4A, ALAC, WAV, AIFF,
+CAF), folders, M3U and PLS playlists, and internet radio by its http(s) URL.
+Playback is gapless, with ReplayGain, a ten-band equalizer and
+visualizations.
+The Mixer tab drives the sound server (\fBpactl\fR), the Bluetooth tab BlueZ.
+A player already running takes the files of a second start.
+.PP
+Started from a terminal it goes to the background and the prompt comes
+back. A start that fails within two seconds is reported there and then
+(exit status 1); one still starting after two seconds goes on in the
+background (exit status 0).
+.SH OPTIONS
+.TP
+.BR \-F ", " \-\-foreground
+Stay in the terminal instead of going to the background.
+.TP
+.B \-\-new\-instance
+Start another player even when one is running.
+.TP
+.BR \-h ", " \-\-help
+Print the usage, the keys, and exit.
+.TP
+.B \-\-version
+Print the version and exit.
+.TP
+.B \-\-adapters
+List every graphics adapter found and the one the window would draw with.
+.TP
+.BR \-\-self\-test ", " \-\-after\-update
+Used by the updater only (a new release run once before it is put in
+place, and started by \fIRestart now\fR).
+.SH KEYS
+Space play/pause; Left/Right seek 5 s (Shift: 30 s); Ctrl+Left/Right
+previous/next; Up/Down or +/\- volume; Home the track's start; M mute;
+N next; P previous; V/Shift+V the next/previous visualization; J/L back/on
+15 s; D the pictures on another display; F11 full screen; Esc leaves full
+screen or closes a dialog; Ctrl+F the playlist's filter; Ctrl+Q quit.
+In the playlist: Ctrl+Up/Down choose a track, Alt+Up/Down move it, Enter
+play it, Delete remove it, Ctrl+Z undo.
+.SH FILES
+.TP
+.I ~/.config/axross/media_player.json, ~/.config/axross/audio.json
+The playlist, the position, the volume, the visualization and the
+equalizer (shared with the player inside axross).
+.TP
+.I ~/.cache/axross-amp/axross-amp.log
+The log of a player in the background.
+.TP
+.I /etc/axross-amp/no-update-check
+When it exists, the program never checks GitHub for new releases (a
+distribution's package may install it). A build without the Cargo feature
+\fBupdater\fR never checks either.
+.SH ENVIRONMENT
+.TP
+.B AXROSS_AMP_NO_UPDATE_CHECK
+Set to 1, true, yes or on: no check for new releases in the background.
+.TP
+.BR SSL_CERT_FILE ", " SSL_CERT_DIR
+In a build with the Cargo feature \fBsystem-certs\fR: the certificate
+bundle and folders https connections trust (else the system's bundle).
+.SH SEE ALSO
+.BR pactl (1)
+.PP
+https://github.com/c0decave/axross-amp

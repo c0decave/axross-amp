@@ -4,6 +4,23 @@ axross-amp is axross's Media Player as a program of its own, in Rust. The
 versions before 0.14.0 were not published; they are listed so the history
 reads whole.
 
+## Unreleased
+
+### Added
+- Cargo features for distributions ([PACKAGING.md](PACKAGING.md)): `updater`,
+  `bundled-opus` and `webpki-roots` (all default, our releases as before);
+  without `bundled-opus` the system's libopus is linked; `system-certs`
+  trusts the system's certificate store instead of the built-in roots.
+- A package's `/etc/axross-amp/no-update-check` turns the update checks off.
+- In the source tree: AppStream metainfo and a man page
+  (`packaging/linux/`).
+
+### Changed
+- `LICENSE` is the Apache-2.0 text verbatim; its copyright line is in
+  `NOTICE`, which every release archive carries.
+- `dirs` 6 or 7; the minimum versions of `libc` (0.2.186) and `rustfft`
+  (6.4.0) lowered to what Debian and Fedora have (`Cargo.lock` unchanged).
+
 ## 0.17.4 - 2026-12-09
 
 Quit and Ctrl+Q (⌘Q), serde_json 1.0.157 and serde 1.0.228.

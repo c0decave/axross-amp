@@ -1,0 +1,103 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!-- SPDX-License-Identifier: CC0-1.0 -->
+<component type="desktop-application">
+  <id>io.github.c0decave.axross-amp</id>
+  <name>axross-amp</name>
+  <summary>A music player with gapless playback, an equalizer and 69 visualizations</summary>
+  <metadata_license>CC0-1.0</metadata_license>
+  <project_license>Apache-2.0</project_license>
+  <developer id="io.github.c0decave">
+    <name>c0decave</name>
+  </developer>
+  <description>
+    <p>
+      axross-amp plays MP3, FLAC, Ogg Vorbis, Opus, AAC, ALAC, WAV and AIFF, folders, M3U and PLS
+      playlists and internet radio. Playback is gapless, with ReplayGain, a ten-band equalizer,
+      a band-limited resampler and an optional crossfade.
+    </p>
+    <p>
+      It has 69 visualizations that are guarded against flashes, ten designs and twelve themes,
+      a mixer for the sound server's devices and applications, and a Bluetooth tab for pairing
+      headsets. Media keys work through MPRIS.
+    </p>
+    <p>
+      The visualizations move with the music. If you or anyone watching has epilepsy or feels
+      unwell, turn the pictures off in the settings.
+    </p>
+  </description>
+  <launchable type="desktop-id">io.github.c0decave.axross-amp.desktop</launchable>
+  <url type="homepage">https://github.com/c0decave/axross-amp</url>
+  <url type="bugtracker">https://github.com/c0decave/axross-amp/issues</url>
+  <url type="vcs-browser">https://github.com/c0decave/axross-amp</url>
+  <provides>
+    <binary>axross-amp</binary>
+    <mediatype>audio/mpeg</mediatype>
+    <mediatype>audio/flac</mediatype>
+    <mediatype>audio/ogg</mediatype>
+    <mediatype>audio/opus</mediatype>
+    <mediatype>audio/mp4</mediatype>
+    <mediatype>audio/x-wav</mediatype>
+  </provides>
+  <categories>
+    <category>AudioVideo</category>
+    <category>Audio</category>
+    <category>Player</category>
+  </categories>
+  <keywords>
+    <keyword>music</keyword>
+    <keyword>equalizer</keyword>
+    <keyword>visualizer</keyword>
+    <keyword>radio</keyword>
+  </keywords>
+  <content_rating type="oars-1.1"/>
+  <supports>
+    <control>pointing</control>
+    <control>keyboard</control>
+  </supports>
+  <screenshots>
+    <screenshot type="default">
+      <image>https://raw.githubusercontent.com/c0decave/axross-amp/v0.17.4/docs/window.png</image>
+      <caption>The player window</caption>
+    </screenshot>
+    <screenshot>
+      <image>https://raw.githubusercontent.com/c0decave/axross-amp/v0.17.4/docs/designs.png</image>
+      <caption>The ten designs</caption>
+    </screenshot>
+    <screenshot>
+      <image>https://raw.githubusercontent.com/c0decave/axross-amp/v0.17.4/docs/mixer.png</image>
+      <caption>The mixer tab</caption>
+    </screenshot>
+  </screenshots>
+  <releases>
+    <release version="0.17.4" date="2026-12-09">
+      <description>
+        <p>Quit in the menu and Ctrl+Q (Command+Q on macOS), asking first while an update is being downloaded; serde_json 1.0.157 and serde 1.0.228.</p>
+      </description>
+      <url type="details">https://github.com/c0decave/axross-amp/releases/tag/v0.17.4</url>
+    </release>
+    <release version="0.17.3" date="2026-12-06">
+      <description>
+        <p>Hardening carried over from the sister projects: no folder in the shared temporary directory any more, and the Bluetooth tests run in the CI.</p>
+      </description>
+      <url type="details">https://github.com/c0decave/axross-amp/releases/tag/v0.17.3</url>
+    </release>
+    <release version="0.17.2" date="2026-12-04">
+      <description>
+        <p>A speaker or headset that stays connected and awake: Keep connected in the Bluetooth tab.</p>
+      </description>
+      <url type="details">https://github.com/c0decave/axross-amp/releases/tag/v0.17.2</url>
+    </release>
+    <release version="0.17.1" date="2026-11-27">
+      <description>
+        <p>A cover picture for every track without one, titles that scroll so they can be read in full, the faster graphics card of a laptop with two, and an audio output that comes back after it was lost.</p>
+      </description>
+      <url type="details">https://github.com/c0decave/axross-amp/releases/tag/v0.17.1</url>
+    </release>
+    <release version="0.17.0" date="2026-11-24">
+      <description>
+        <p>Twenty new visualizations, and what three independent reviews found in them and around them.</p>
+      </description>
+      <url type="details">https://github.com/c0decave/axross-amp/releases/tag/v0.17.0</url>
+    </release>
+  </releases>
+</component>

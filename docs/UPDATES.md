@@ -26,6 +26,9 @@ In Options and the Updates window; kept in `axross-amp.json`.
 - A player updated from 0.15 keeps 0.15's choice: off unless *Check for updates at start* was
   ticked, then *Say when one is out*. A player before 0.15.0 is updated by hand once.
 - `AXROSS_AMP_NO_UPDATE_CHECK=1` keeps the background checks off whatever the setting says.
+- A distribution's build without the Cargo feature `updater`, or a package that installs
+  `/etc/axross-amp/no-update-check`, never checks: the package manager updates it
+  ([PACKAGING.md](../PACKAGING.md)).
 - The window is calm: a bar that fills, no spinner, nothing blinking.
 
 ## What is replaced
