@@ -146,6 +146,12 @@ fn run(
         .env("XDG_RUNTIME_DIR", &runtime)
         .env("ALSA_CONFIG_PATH", "/usr/share/alsa/alsa.conf")
         .env("AMP_STATS", &stats)
+        // (the watchdog asks an idle window for one frame every limit - its
+        // documented cost, docs/LOGS.md; in a debug build on llvmpipe one
+        // plasma frame took 160 ms, so the 3 s at rest that held one read
+        // 5 % - a ping, not the player. At 30 s none falls into the run, and
+        // a frame that hangs that long is still caught below)
+        .env("AXROSS_DIAG_STALL_SECS", "30")
         .env_remove("AMP_GPU_SHADERS")
         .env_remove("DBUS_SESSION_BUS_ADDRESS")
         .stdout(Stdio::null())
