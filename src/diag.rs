@@ -494,15 +494,28 @@ static LOCK_NOTED: AtomicBool = AtomicBool::new(false);
 /// guards rotation), and the log says so once.
 // gui-worker: the log writer's, the diag thread's, a panic's and init's (before the window)
 fn lock_file(path: &Path) -> Option<File> {
+    lock_file_within(path, lock_wait(on_gui_thread()))
+}
+
+/// Whether the caller is the GUI thread (the one that called `heartbeat`).
+fn on_gui_thread() -> bool {
+    is_gui(GUI_TID.load(Ordering::Relaxed), os_tid())
+}
+
+fn is_gui(gui: u64, me: u64) -> bool {
+    gui != 0 && gui == me
+}
+
+/// [`LOCK_WAIT`], or nothing on the GUI thread.
+fn lock_wait(gui: bool) -> Duration {
+    if gui { Duration::ZERO } else { LOCK_WAIT }
+}
+
+// gui-worker: lock_file's and append_crash's
+fn lock_file_within(path: &Path, wait: Duration) -> Option<File> {
     let mut s = path.as_os_str().to_os_string();
     s.push(".lock");
     let f = open_private_as(Path::new(&s), true).ok()?;
-    let gui = GUI_TID.load(Ordering::Relaxed);
-    let wait = if gui != 0 && gui == os_tid() {
-        Duration::ZERO
-    } else {
-        LOCK_WAIT
-    };
     let started = Instant::now();
     loop {
         match f.try_lock() {
@@ -802,12 +815,18 @@ impl RotatingFile {
 
 // ---------------------------------------------------------------- crash.log
 
-/// Appends `text` to `path`, first moving it to `path.1` once it passes
-/// `max` - under the lock between processes, so two instances never rotate
-/// one after the other over a full `.1`.
-// gui-worker: the diag thread's, a panic's and init's (before the window)
+/// [`append_capped_within`] with the wait the calling thread gets (tests).
+#[cfg(test)]
 fn append_capped(path: &Path, text: &str, max: u64) {
-    let lock = lock_file(path);
+    append_capped_within(path, text, max, lock_wait(on_gui_thread()));
+}
+
+/// Appends `text` to `path`, first moving it to `path.1` once it passes
+/// `max` - under the lock between processes (waited for `wait` at most), so
+/// two instances never rotate one after the other over a full `.1`.
+// gui-worker: the diag thread's, a panic's and init's (before the window)
+fn append_capped_within(path: &Path, text: &str, max: u64, wait: Duration) {
+    let lock = lock_file_within(path, wait);
     if fs::symlink_metadata(path).is_ok_and(|m| m.is_file() && m.len() > max) {
         rotate(path, 2);
     }
@@ -821,21 +840,38 @@ fn append_capped(path: &Path, text: &str, max: u64) {
 // gui-worker: the diag thread's, a panic's and init's (before the window)
 fn append_crash(text: &str) {
     let Some(st) = STATE.get() else { return };
-    // (a panic in the middle of a dump: waits for it, a while)
+    append_crash_at(&st.crash, text, on_gui_thread());
+}
+
+/// How long `CRASH_LOCK` is waited for: a while elsewhere (a panic in the
+/// middle of a dump waits for it), on the GUI thread briefly only - the dump
+/// holding it may wait [`LOCK_WAIT`] for another process's lock.
+fn crash_lock_wait(gui: bool) -> Duration {
+    if gui {
+        Duration::from_millis(50)
+    } else {
+        Duration::from_secs(2)
+    }
+}
+
+// gui-worker: append_crash's
+fn append_crash_at(path: &Path, text: &str, gui: bool) {
+    let wait = crash_lock_wait(gui);
     let started = Instant::now();
     let _guard = loop {
         match CRASH_LOCK.try_lock() {
             Ok(g) => break Some(g),
             Err(std::sync::TryLockError::Poisoned(e)) => break Some(e.into_inner()),
             Err(std::sync::TryLockError::WouldBlock) => {
-                if started.elapsed() > Duration::from_secs(2) {
+                // (then written anyway: one O_APPEND write)
+                if started.elapsed() >= wait {
                     break None;
                 }
                 std::thread::sleep(Duration::from_millis(5));
             }
         }
     };
-    append_capped(&st.crash, text, CRASH_FILE_MAX);
+    append_capped_within(path, text, CRASH_FILE_MAX, lock_wait(gui));
 }
 
 fn platform_name() -> String {
@@ -1794,7 +1830,7 @@ mod unix {
 
     pub fn hint(_tool: &str, pid: u32) -> String {
         format!(
-            "(hanging? kill -USR1 {pid} writes every thread here, with the stacks of the program's own)"
+            "(hanging? kill -USR1 {pid} writes every thread here, with the window thread's stack)"
         )
     }
 
@@ -4404,8 +4440,10 @@ mod tests {
         let sleeper = std::thread::Builder::new()
             .name("diag-sleeper".into())
             .spawn(move || {
+                // (long sleeps: a dump that read it between two short ones
+                // saw it running, with no system call)
                 while !s2.load(Ordering::Relaxed) {
-                    std::thread::sleep(Duration::from_millis(5));
+                    std::thread::sleep(Duration::from_millis(500));
                 }
             })
             .unwrap();
@@ -5056,6 +5094,43 @@ mod tests {
             "{took:?}"
         );
         assert_eq!(fs::read_to_string(dir.join("c.log")).unwrap(), "written\n");
+        drop(held);
+        let _ = fs::remove_dir_all(&dir);
+    }
+
+    /// A dump holds CRASH_LOCK while it waits for another process's lock:
+    /// a GUI-thread panic waits for neither (review L1).
+    #[test]
+    fn a_gui_panic_never_waits_for_a_dump_held_up_by_a_lock() {
+        let dir = temp("crashlock");
+        make_private_dir(&dir).unwrap();
+        let crash = dir.join("crash.log");
+        let mut s = crash.as_os_str().to_os_string();
+        s.push(".lock");
+        let held = open_private_as(Path::new(&s), true).unwrap();
+        held.lock().unwrap();
+        let (tx, rx) = std::sync::mpsc::channel();
+        let c = crash.clone();
+        let dump = std::thread::spawn(move || {
+            let _g = CRASH_LOCK.lock().unwrap_or_else(|e| e.into_inner());
+            tx.send(()).unwrap();
+            append_capped(&c, "dump\n", CRASH_FILE_MAX);
+        });
+        rx.recv().unwrap();
+        let c = crash.clone();
+        let took = within(Duration::from_secs(5), move || {
+            let started = Instant::now();
+            append_crash_at(&c, "panic\n", true);
+            started.elapsed()
+        });
+        assert!(took < Duration::from_millis(200), "{took:?}");
+        dump.join().unwrap();
+        let text = fs::read_to_string(&crash).unwrap();
+        assert!(
+            text.contains("panic\n") && text.contains("dump\n"),
+            "{text}"
+        );
+        assert!(is_gui(7, 7) && !is_gui(7, 8) && !is_gui(0, 0));
         drop(held);
         let _ = fs::remove_dir_all(&dir);
     }
