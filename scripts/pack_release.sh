@@ -23,6 +23,7 @@ DIR="$STAGE/$NAME"
 mkdir -p -- "$DIR" "$OUTDIR"
 install -m 0755 -- "$BINARY" "$DIR/$(basename -- "$BINARY")"
 install -m 0644 -- "$HERE/LICENSE" "$DIR/LICENSE"
+install -m 0644 -- "$HERE/NOTICE" "$DIR/NOTICE"
 install -m 0644 -- "$THIRD" "$DIR/THIRD_PARTY_LICENSES.md"
 install -m 0644 -- "$HERE/README.md" "$DIR/README.md"
 if [ "$KIND" = linux ]; then

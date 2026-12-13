@@ -156,16 +156,16 @@ jobs:
         run: python scripts/pe_subsystem.py target/release/axross-amp.exe gui
       - name: The third-party licences (Windows's crates, from Cargo.lock)
         run: python scripts/third_party_licenses.py --target x86_64-pc-windows-msvc --output THIRD_PARTY_LICENSES-windows.md
-      - name: Zipped (the program, LICENSE, the third-party licences, the README)
+      - name: Zipped (the program, LICENSE, NOTICE, the third-party licences, the README)
         shell: pwsh
         run: |
           $name = "axross-amp-$env:VERSION-windows-x64"
           New-Item -ItemType Directory -Force -Path dist, "pack/$name" | Out-Null
-          Copy-Item target/release/axross-amp.exe, LICENSE, README.md "pack/$name/"
+          Copy-Item target/release/axross-amp.exe, LICENSE, NOTICE, README.md "pack/$name/"
           Copy-Item THIRD_PARTY_LICENSES-windows.md "pack/$name/THIRD_PARTY_LICENSES.md"
           Compress-Archive -Path "pack/$name" -DestinationPath "dist/$name.zip"
           $files = (Get-ChildItem "pack/$name").Name
-          foreach ($f in "axross-amp.exe", "LICENSE", "THIRD_PARTY_LICENSES.md") {
+          foreach ($f in "axross-amp.exe", "LICENSE", "NOTICE", "THIRD_PARTY_LICENSES.md") {
             if ($files -notcontains $f) { Write-Error "$f missing from the zip"; exit 1 }
           }
           # the program alone (what the updater fetches - src/update.rs)

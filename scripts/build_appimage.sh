@@ -33,6 +33,7 @@ install -m 0644 -- "$HERE/packaging/axross-amp.svg" "$APPDIR/usr/share/icons/hic
 # (the licences: the program's and those of what it is built from)
 mkdir -p -- "$APPDIR/usr/share/doc/axross-amp"
 install -m 0644 -- "$HERE/LICENSE" "$APPDIR/usr/share/doc/axross-amp/LICENSE"
+install -m 0644 -- "$HERE/NOTICE" "$APPDIR/usr/share/doc/axross-amp/NOTICE"
 install -m 0644 -- "$HERE/THIRD_PARTY_LICENSES.md" "$APPDIR/usr/share/doc/axross-amp/THIRD_PARTY_LICENSES.md"
 # (appimagetool wants the entry and the icon at the AppDir's top as well)
 cp -- "$APPDIR/usr/share/applications/axross-amp.desktop" "$APPDIR/axross-amp.desktop"

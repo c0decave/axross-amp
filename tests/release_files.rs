@@ -84,6 +84,7 @@ fn a_release_archive_carries_the_licences_and_the_desktop_entry() {
     for file in [
         "axross-amp",
         "LICENSE",
+        "NOTICE",
         "THIRD_PARTY_LICENSES.md",
         "README.md",
         "axross-amp.desktop",
@@ -289,6 +290,7 @@ fn the_macos_app_is_put_together() {
         "Info.plist",
         "PkgInfo",
         "Resources/LICENSE",
+        "Resources/NOTICE",
         "Resources/THIRD_PARTY_LICENSES.md",
     ] {
         assert!(app.join(file).is_file(), "no {file} in the app");

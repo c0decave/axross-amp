@@ -1,0 +1,12 @@
+axross-amp
+Copyright 2026 Marco Lux
+
+Licensed under the Apache License, Version 2.0 (the "License"); see LICENSE.
+You may not use these files except in compliance with the License.
+
+tests/support/fake_bluez.py and tests/support/fake_pactl.py are copied
+unchanged from axross (https://github.com/c0decave/axross), Apache-2.0, the
+same copyright holder.
+
+The crates the program is built from, with their licences and licence
+texts: THIRD_PARTY_LICENSES.md.
