@@ -459,6 +459,7 @@ dependencies = [
  "objc2 0.5.3",
  "ring",
  "rustfft",
+ "rustls",
  "serde",
  "serde_json",
  "skrifa",

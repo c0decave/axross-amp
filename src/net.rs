@@ -209,7 +209,7 @@ fn stopped(stops: &Stops) -> bool {
 #[cfg(not(target_os = "android"))]
 fn agent(stops: Stops) -> ureq::Agent {
     use ureq::unversioned::transport::{Connector, DefaultConnector};
-    let config = ureq::Agent::config_builder()
+    let config = crate::tls::trusted(ureq::Agent::config_builder())
         .timeout_connect(Some(CONNECT_TIMEOUT))
         .timeout_recv_response(Some(CONNECT_TIMEOUT))
         .timeout_per_read(Some(STALL))

@@ -278,7 +278,9 @@ fn updated_command(home: &Path, program: &Path) -> Command {
 /// start goes to the background, and the child that opens the window is
 /// the one watched - the update stays (review 17, H1: the parent marked the
 /// first start, the child took it for a start that never drew its window,
-/// put the old program back and refused the new one for good).
+/// put the old program back and refused the new one for good). (A build
+/// without the updater - a distribution's - watches no first start.)
+#[cfg(feature = "updater")]
 #[test]
 fn an_updates_first_start_from_a_terminal_keeps_it() {
     let home = Scratch::new("first-start-tty");

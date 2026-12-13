@@ -40,8 +40,13 @@ fn updates_are_said_by_default_and_a_source_build_is_not_replaced() {
     settle(&mut h, 3);
     assert!(h.query_by_label("Updates").is_some(), "the window opens");
     assert!(
-        h.query_by_label_contains("Not updated here: a build from the source tree")
-            .is_some()
+        h.query_by_label_contains(if cfg!(feature = "updater") {
+            "Not updated here: a build from the source tree"
+        } else {
+            // (a distribution's build: the package manager updates it)
+            "Not updated here: installed by a package"
+        })
+        .is_some()
     );
     assert!(h.query_by_label("Download and install").is_none());
 }

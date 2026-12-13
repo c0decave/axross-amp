@@ -16,21 +16,44 @@ cc = "1.11"
 [dependencies]
 cpal = { version = "0.18.2", features = ["pulseaudio"] }
 crossbeam-channel = "0.5.17"
-dirs = "7.0.0"
+# (dirs 6 and 7 differ only in Windows's preference_dir, not used here:
+# either line builds - Debian and Fedora have 6)
+dirs = ">=6.0.0, <8"
 egui = "0.37"
 egui-file-dialog = "0.16.0"
 image = { version = "0.25.10", default-features = false, features = ["jpeg", "png"] }
 # (already in the lock through rustls: the update's Ed25519 signature and
 # SHA-256 - src/update.rs)
 ring = "0.17.14"
-rustfft = "6.4.1"
+rustfft = "6.4.0"
 serde = { version = "1.0.228", features = ["derive"] }
 serde_json = "1.0.157"
 # (already in the lock through egui: a font file parsed before egui is given
 # it - egui panics on one it cannot parse; src/fonts.rs)
 skrifa = { version = "0.44.0", default-features = false, features = ["std"] }
 symphonia = { version = "0.6.1", features = ["all"] }
-symphonia-adapter-libopus = "0.3.0"
+# (libopus: built from its bundled source with CMake by default; without
+# the feature bundled-opus the system's libopus is linked - see [features])
+symphonia-adapter-libopus = { version = "0.3.0", default-features = false }
+
+[features]
+# Our own releases build the defaults. A distribution builds with
+# --no-default-features --features system-certs (PACKAGING.md): no update
+# check, the system's libopus and its certificate store.
+default = ["updater", "bundled-opus", "webpki-roots"]
+# The check for new releases on GitHub and the signed self-update
+# (src/update.rs). Without it the program never asks GitHub: the package
+# manager updates it.
+updater = []
+# libopus built from the copy opusic-sys bundles (CMake). Without it the
+# system's libopus is linked (-lopus; OPUS_LIB_DIR, OPUS_LIB_STATIC).
+bundled-opus = ["symphonia-adapter-libopus/bundled"]
+# https trusts Mozilla's roots built into the program (the webpki-roots
+# crate).
+webpki-roots = ["ureq/rustls"]
+# https trusts the system's certificate store (SSL_CERT_FILE, SSL_CERT_DIR,
+# the CA bundle of the distribution - src/tls.rs); wins over webpki-roots.
+system-certs = ["dep:rustls"]
 
 [dev-dependencies]
 egui_kittest = { version = "0.37.0", features = ["wgpu", "snapshot", "eframe"] }
@@ -48,7 +71,12 @@ strip = true
 # The network: internet radio, files on web servers (src/net.rs), the
 # update (src/update.rs). Not on Android: the app there asks for no network
 # permission and has no network code in it at all.
-ureq = { version = "3.5.1", default-features = false, features = ["rustls"] }
+# (rustls, its roots chosen by the features webpki-roots / system-certs)
+ureq = { version = "3.5.1", default-features = false, features = ["rustls-no-provider"] }
+# (the feature system-certs only, already in the lock through ureq: its
+# crypto provider, ring, named - without webpki-roots ureq picks none;
+# src/tls.rs)
+rustls = { version = "0.23.46", default-features = false, features = ["ring"], optional = true }
 # (already in the lock through eframe, which installs it on the window's
 # thread: the system's fonts for scripts egui's own cannot write - asked on
 # a thread of their own here; src/fonts.rs)
@@ -61,7 +89,7 @@ eframe = { version = "0.37.0", default-features = false, features = ["default_fo
 [target.'cfg(unix)'.dependencies]
 # (already in the lock through the sound and window crates: setsid and fcntl
 # for going to the background)
-libc = "0.2.191"
+libc = "0.2.186"
 
 [target.'cfg(windows)'.dependencies]
 # (already in the lock through the window and sound crates: AttachConsole,

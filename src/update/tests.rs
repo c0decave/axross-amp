@@ -1363,3 +1363,27 @@ fn the_cache_folder_is_made_private_and_a_link_of_another_user_s_refused() {
         eprintln!("SKIPPED: a link cannot be given to another user here");
     }
 }
+
+#[test]
+fn a_packaged_program_is_never_updated() {
+    let dir = Scratch::new("update-packaged");
+    let mut install = linux(&dir);
+    assert!(install.can_update());
+    install.kind = Kind::Packaged;
+    assert!(!install.can_update());
+    assert!(install.why_not().unwrap().contains("package manager"));
+    assert_eq!(asset_name(&install, Version(99, 0, 0)), None);
+}
+
+/// A build without the feature `updater` is packaged; with it, only the
+/// marker file makes it so.
+#[test]
+fn the_updater_feature_decides_unless_the_marker_is_there() {
+    if !cfg!(feature = "updater") {
+        assert!(packaged());
+        assert_eq!(Install::current().kind, Kind::Packaged);
+    } else if !Path::new(DISTRIBUTION_MARKER).exists() {
+        assert!(!packaged());
+        assert_ne!(Install::current().kind, Kind::Packaged);
+    }
+}
