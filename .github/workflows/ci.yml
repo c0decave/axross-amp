@@ -134,3 +134,42 @@ jobs:
             target/release/axross-amp
             target/release/axross-amp.exe
           if-no-files-found: ignore
+
+  # A distribution's build (PACKAGING.md): no updater, the system's libopus
+  # and certificate store; its desktop files validated as the distributions'
+  # tools do; then the tests that need neither a GPU nor a display, run with
+  # no network at all (a network namespace with loopback only, as a Debian
+  # buildd or Fedora mock has it).
+  distro:
+    needs: supply-chain
+    runs-on: ubuntu-24.04
+    timeout-minutes: 90
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: Rust (rustup, stable)
+        run: rustup toolchain install stable --profile minimal && rustup default stable
+      - name: Libraries and the validators (ALSA and libopus headers; appstreamcli, desktop-file-validate, groff)
+        run: sudo apt-get update && sudo apt-get install -y --no-install-recommends libasound2-dev libopus-dev pkg-config appstream desktop-file-utils groff-base
+      - name: AppStream metainfo, desktop entry, man page
+        run: |
+          appstreamcli validate --pedantic --no-net packaging/linux/*.metainfo.xml
+          desktop-file-validate packaging/*.desktop
+          out=$(LC_ALL=C.UTF-8 groff -man -Tutf8 -ww -z packaging/linux/*.1 2>&1)
+          if [ -n "$out" ]; then echo "$out"; exit 1; fi
+      - name: Built as a distribution builds it (the crates fetched first, the build offline)
+        run: |
+          cargo fetch --locked
+          cargo build --locked --offline --no-default-features --features system-certs
+      - name: Not linked with a bundled libopus, but with the system's
+        run: |
+          ldd target/debug/axross-amp | grep -q 'libopus\.so' || { ldd target/debug/axross-amp; exit 1; }
+      - name: Tests without network (loopback only)
+        shell: bash
+        run: |
+          set -o pipefail
+          args="--locked --offline --no-fail-fast --no-default-features --features system-certs --lib --bins --test packaging --test playlist --test settings --test engine --test audio"
+          cargo test $args --no-run
+          sudo unshare --net -- bash -c "ip link set lo up && runuser -u $(id -un) -- env PATH=$PATH HOME=$HOME cargo test $args" 2>&1 | tee target/test-output.log \
+            || { python3 scripts/test_failures.py target/test-output.log; exit 1; }

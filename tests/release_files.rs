@@ -340,8 +340,8 @@ fn a_failing_test_in_ci_is_named_in_an_annotation() {
         .collect();
     assert_eq!(
         steps.len(),
-        2,
-        "the Linux and the other systems' test steps"
+        3,
+        "the Linux, the other systems' and the distribution build's test steps"
     );
     for step in steps {
         for want in [
