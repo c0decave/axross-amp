@@ -1016,7 +1016,11 @@ impl Bluetooth {
         let bus = options.bus.clone();
         thread::Builder::new()
             .name("amp-bluetooth".into())
-            .spawn(move || worker(s, rx, reader_tx, bus))
+            .spawn(move || {
+                crate::diag::register_thread();
+                let _phase = crate::diag::phase("bluetooth");
+                worker(s, rx, reader_tx, bus)
+            })
             .expect("the Bluetooth thread starts");
         let s = shared.clone();
         let seed = std::process::id() as u64

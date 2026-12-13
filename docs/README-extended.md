@@ -11,6 +11,7 @@ every detail is on the page linked at the end of each section.
 - [Features](#features) - playback, sound, radio, window, playlist, desktop, Mixer, shared state
 - [Graphics](#graphics) - GPU choice, variables, laptops with two GPUs
 - [Bluetooth: Keep connected](#bluetooth-keep-connected)
+- [Logs and crash reports](#logs-and-crash-reports)
 - [Updates](#updates)
 - [Build](#build)
 - [Status](#status)
@@ -118,6 +119,17 @@ What it does, when it lets the device be, the cost: [Bluetooth](BLUETOOTH.md).
 
 ![The Bluetooth tab](bluetooth.png)
 
+## Logs and crash reports
+
+- **Log**: `axross-amp.log` in `~/.local/state/axross-amp/logs/` (macOS `~/Library/Logs/axross-amp/`,
+  Windows `%LOCALAPPDATA%\axross-amp\logs\`); `--debug` writes more, also to the terminal.
+- **crash.log** beside it: every start, every panic with its stack.
+- **A hang**: `kill -USR1 <pid>` writes every thread there and the player goes on (Windows: a
+  named event); the window's watchdog writes one dump by itself after 5 s without an answer.
+- Private (0600), no file contents or typed text; attach `crash.log` to a bug report.
+
+Paths, the dump, the watchdog, reading a stack: [Logs and crash reports](LOGS.md).
+
 ## Updates
 
 *Options › Check for updates…* asks GitHub for the latest release and, when it is newer, offers
@@ -187,6 +199,7 @@ What each area checks, what is not covered: [Building and testing](BUILDING.md#t
 | [Show on display](DISPLAY.md) | the pictures on another monitor |
 | [Graphics](GRAPHICS.md) | GPU choice, variables, two-GPU laptops |
 | [Bluetooth](BLUETOOTH.md) | the tab, Keep connected |
+| [Logs and crash reports](LOGS.md) | log files, crash.log, thread dumps, the watchdog |
 | [Updates](UPDATES.md) | the updater's settings, checks and steps |
 | [Building and testing](BUILDING.md) | build, desktop entry, tests, pictures |
 | [Photosensitivity](FLASH_SAFETY.md) | the flash guard, what is measured |

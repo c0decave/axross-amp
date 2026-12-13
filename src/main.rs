@@ -25,15 +25,21 @@ A player already running (Linux) takes the files of a second start;
 --new-instance starts another one anyway.
 
 Started from a terminal it goes to the background and the prompt comes
-back; it writes to ~/.cache/axross-amp/axross-amp.log (macOS:
-~/Library/Caches/axross-amp/axross-amp.log). A start that fails within two
+back; it writes to ~/.cache/axross-amp/detached.log (macOS:
+~/Library/Caches/axross-amp/detached.log). A start that fails within two
 seconds is said there and then (exit status 1); one still starting after
 two seconds goes on in the background and says so (exit status 0).
---foreground (-F) keeps it in the terminal. --version says which version
-it is, --help (-h) this, --adapters every graphics adapter found and the
-one the window would draw with. (--self-test and --after-update are the
+--foreground (-F) keeps it in the terminal, and so does --debug.
+--version says which version it is, --help (-h) this, --adapters every
+graphics adapter found and the one the window would draw with. (--self-test and --after-update are the
 updater's: a new release run once before it is put in place, and started
 by Restart now.)
+
+Its log is ~/.local/state/axross-amp/logs/axross-amp.log (macOS:
+~/Library/Logs/axross-amp, Windows: %LOCALAPPDATA%\\axross-amp\\logs), with
+crash.log beside it: a line for every start, every panic, and a stack of
+every thread on kill -USR1 <pid> or when the window stops answering for
+5 s. --debug writes more to it, and to the terminal.
 
 On a Linux laptop with two GPUs, Options -> Graphics -> High performance
 (or Auto on a machine without a battery) asks for the dedicated one
@@ -51,6 +57,9 @@ play it, Delete remove it, Ctrl+Z undo.
 The mouse wheel seeks over the position and sets the volume over its slider.";
 
 fn main() -> eframe::Result {
+    // (first, before any thread: SIGUSR1 - the thread dump - goes to diag's
+    // own thread only, never to a library's: src/diag.rs)
+    axross_amp::diag::early();
     // (Windows: the terminal it was started in, if any, for its output)
     #[cfg(windows)]
     attach_to_the_terminal();
@@ -193,6 +202,15 @@ fn main() -> eframe::Result {
             std::process::exit(command.status().ok().and_then(|s| s.code()).unwrap_or(1));
         }
     }
+    // the log file, crash.log (a header for this start, every panic), a
+    // dump of every thread on kill -USR1 and the GUI-stall watchdog - in the
+    // process that opens the window (src/diag.rs, docs/README-extended.md)
+    {
+        let mut diag = axross_amp::diag::Config::new("axross-amp", env!("CARGO_PKG_VERSION"));
+        diag.debug = std::env::args_os().any(|a| a == "--debug");
+        diag.targets = vec!["axross_amp"];
+        axross_amp::diag::init(diag);
+    }
     // (the tests' stand-in for the window: up at once, then N seconds of
     // nothing - so going to the background can be tested without a display)
     if let Some(secs) = std::env::var("AXROSS_AMP_FAKE_WINDOW")
@@ -275,6 +293,9 @@ fn main() -> eframe::Result {
             options,
             Box::new(move |cc| {
                 let app = app::App::new(cc, files);
+                // (the GUI-stall watchdog asks for a frame this way)
+                let ctx = cc.egui_ctx.clone();
+                axross_amp::diag::set_waker(move || ctx.request_repaint());
                 #[cfg(unix)]
                 app::close_on_signals(&cc.egui_ctx);
                 // (in the background: the window is up - the terminal may go)
@@ -284,6 +305,8 @@ fn main() -> eframe::Result {
         )
     };
     let started = caught(offloaded, run);
+    // (the window is gone: a slow end is no stall)
+    axross_amp::diag::gui_closed();
     // (the dedicated GPU asked for, and its graphics could not be set up:
     // once more in this process's place without asking - never no window
     // at all; not for an error of another kind - no display - which no

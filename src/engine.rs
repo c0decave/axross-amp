@@ -813,7 +813,11 @@ impl Engine {
         let thread_shared = shared.clone();
         thread::Builder::new()
             .name("amp-decoder".into())
-            .spawn(move || run(rx, etx, thread_shared, Arc::new(wake), headless))
+            .spawn(move || {
+                crate::diag::register_thread();
+                let _phase = crate::diag::phase("decode");
+                run(rx, etx, thread_shared, Arc::new(wake), headless)
+            })
             .expect("the decoder thread starts");
         Engine { tx, events, shared }
     }
@@ -2640,6 +2644,9 @@ fn start_stream(
     let spawned = thread::Builder::new()
         .name("amp-stream".into())
         .spawn(move || {
+            crate::diag::register_thread();
+            let _phase = crate::diag::phase("radio stream");
+
             let why = produce(&url, generation, &r, &events, &wake, &c, &tx);
             if let (Some(why), Ok(mut slot)) = (why, e.lock()) {
                 *slot = Some(why);
@@ -2872,7 +2879,11 @@ impl FileSource {
         let file = path.clone();
         let spawned = thread::Builder::new()
             .name("amp-read".into())
-            .spawn(move || read_file(file, start_ms, loudness, tx, controls, q, st));
+            .spawn(move || {
+                crate::diag::register_thread();
+                let _phase = crate::diag::phase("read a file");
+                read_file(file, start_ms, loudness, tx, controls, q, st)
+            });
         let (failed_tx, failed_rx) = crossbeam_channel::bounded(1);
         let rx = match spawned {
             Ok(_) => rx,

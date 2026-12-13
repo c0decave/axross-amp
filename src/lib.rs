@@ -28,6 +28,9 @@ pub mod covers;
 pub mod design;
 pub mod desktop_theme;
 pub mod detach;
+/// The log file, crash.log, thread dumps on `kill -USR1`, the GUI-stall
+/// watchdog: axross-shared's diag/diag.rs, copied (kit.lock).
+pub mod diag;
 pub mod display;
 pub mod engine;
 pub mod eq;

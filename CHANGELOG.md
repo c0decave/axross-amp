@@ -4,7 +4,11 @@ axross-amp is axross's Media Player as a program of its own, in Rust. The
 versions before 0.14.0 were not published; they are listed so the history
 reads whole.
 
-## Unreleased
+## 0.17.5 - 2026-12-13
+
+Logs, crash.log and thread dumps (`kill -USR1`, a watchdog for a hung window); a
+distribution's build (Cargo features, PACKAGING.md, metainfo, man page); owned_ttf_parser
+0.25.3.
 
 ### Added
 - Cargo features for distributions ([PACKAGING.md](PACKAGING.md)): `updater`,
@@ -14,12 +18,27 @@ reads whole.
 - A package's `/etc/axross-amp/no-update-check` turns the update checks off.
 - In the source tree: AppStream metainfo and a man page
   (`packaging/linux/`).
+- **Logs and crash reports** ([docs/LOGS.md](docs/LOGS.md)): a log file
+  (`~/.local/state/axross-amp/logs/axross-amp.log`, macOS `~/Library/Logs/axross-amp`, Windows
+  `%LOCALAPPDATA%\axross-amp\logs`; 0600, five files of 5 MB) and `--debug`; `crash.log` beside
+  it with a line for every start and every panic with its stack; `kill -USR1 <pid>` (Linux,
+  macOS) writes every thread (the window's thread with its stack) there and the player goes on (Windows: a named event, the
+  threads' names); and when the window stops answering for 5 s, one such dump by itself. The
+  same module as the other axross Rust tools (axross-shared `diag/diag.rs`, kept by
+  `kit.lock`); no new dependency.
+- `--debug` keeps the player in the terminal, as `--foreground` does (src/detach.rs).
 
 ### Changed
 - `LICENSE` is the Apache-2.0 text verbatim; its copyright line is in
   `NOTICE`, which every release archive carries.
 - `dirs` 6 or 7; the minimum versions of `libc` (0.2.186) and `rustfft`
   (6.4.0) lowered to what Debian and Fedora have (`Cargo.lock` unchanged).
+- **owned_ttf_parser 0.25.3, ab_glyph 0.2.33**: upstream yanked 0.25.0 and 0.25.1 (a
+  soundness fix) and the supply-chain gate refuses a yanked crate. Only the Wayland title
+  bar's font uses them (winit -> sctk-adwaita); taken after a review of the whole diff.
+- The log of a start from a terminal (what it said while going to the background) is now
+  `~/.cache/axross-amp/detached.log` (macOS `~/Library/Caches/axross-amp/detached.log`), so that
+  it is not taken for the program's log `axross-amp.log`.
 
 ## 0.17.4 - 2026-12-09
 

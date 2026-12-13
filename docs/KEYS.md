@@ -21,14 +21,17 @@ axross-amp --version                # its version; --help (-h) the options and k
 
 - **Linux, macOS**: the player goes to the background. The prompt comes back at once; the
   player goes on after the terminal is closed (a session of its own, no hang-up).
-- **Log**: `~/.cache/axross-amp/axross-amp.log`, on macOS `~/Library/Caches/axross-amp/axross-amp.log`.
+- **What it says meanwhile**: `~/.cache/axross-amp/detached.log`, on macOS
+  `~/Library/Caches/axross-amp/detached.log` (the program's own log is another file:
+  [Logs and crash reports](LOGS.md)).
 - **A start that fails** (no display, say) is not lost - the terminal waits up to two seconds
   for the window:
   - ended without it: the log's last lines are printed and the exit status is 1;
   - still starting after two seconds: it goes on in the background, the terminal says so
     ("starting in the background", with the log's path) and the exit status is 0 - whether it
     came up is in the log.
-- `--foreground` (`-F`) keeps it in the terminal; `--help` and `--version` never go.
+- `--foreground` (`-F`) keeps it in the terminal, and so does `--debug` (it writes the log to
+  the terminal too); `--help` and `--version` never go.
 - **No terminal** (a desktop entry, a file manager): it simply runs; the AppImage started from a
   terminal goes to the background as the binary does (from a file manager it simply runs).
 - A second start that hands its files to the player already running starts nothing.

@@ -1,12 +1,13 @@
 .\" SPDX-License-Identifier: Apache-2.0
 .\" The options are those of `axross-amp --help` (src/main.rs);
 .\" tests/packaging.rs checks that every one of them is here.
-.TH AXROSS-AMP 1 "2026-12-13" "axross-amp 0.17" "User Commands"
+.TH AXROSS-AMP 1 "2026-12-13" "axross-amp 0.17.5" "User Commands"
 .SH NAME
 axross-amp \- music player with an equalizer, visualizations, a mixer and Bluetooth
 .SH SYNOPSIS
 .B axross-amp
 .RB [ \-\-foreground ]
+.RB [ \-\-debug ]
 .RB [ \-\-new\-instance ]
 .RI [ FILE | FOLDER | PLAYLIST | URL ]...
 .br
@@ -29,6 +30,10 @@ background (exit status 0).
 .TP
 .BR \-F ", " \-\-foreground
 Stay in the terminal instead of going to the background.
+.TP
+.B \-\-debug
+Write more to the log, and the log to the terminal too; stays in the
+terminal as \fB\-\-foreground\fR does.
 .TP
 .B \-\-new\-instance
 Start another player even when one is running.
@@ -59,14 +64,32 @@ play it, Delete remove it, Ctrl+Z undo.
 The playlist, the position, the volume, the visualization and the
 equalizer (shared with the player inside axross).
 .TP
-.I ~/.cache/axross-amp/axross-amp.log
-The log of a player in the background.
+.I ~/.local/state/axross-amp/logs/axross-amp.log
+The program's log (\fB$XDG_STATE_HOME\fR/axross-amp/logs when that is
+set; five files of at most 5 MB, mode 0600).
+.TP
+.I ~/.local/state/axross-amp/logs/crash.log
+A line for every start, every panic with its stack, and the thread dumps
+(see \fBSIGNALS\fR).
+.TP
+.I ~/.cache/axross-amp/detached.log
+What a start from a terminal said while it went to the background.
 .TP
 .I /etc/axross-amp/no-update-check
 When it exists, the program never checks GitHub for new releases (a
 distribution's package may install it). A build without the Cargo feature
 \fBupdater\fR never checks either.
+.SH SIGNALS
+.TP
+.B SIGUSR1
+Writes every thread into \fIcrash.log\fR (the window's thread with its
+stack) and the player goes on. The same dump is written by itself when the
+window stops answering for 5 seconds.
 .SH ENVIRONMENT
+.TP
+.B AXROSS_DIAG_STALL_SECS
+Seconds without an answer from the window before the dump above (default
+5; 0 turns the watchdog off).
 .TP
 .B AXROSS_AMP_NO_UPDATE_CHECK
 Set to 1, true, yes or on: no check for new releases in the background.

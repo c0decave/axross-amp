@@ -1266,6 +1266,9 @@ impl Covers {
         let _ = std::thread::Builder::new()
             .name("amp-covers".into())
             .spawn(move || {
+                crate::diag::register_thread();
+                let _phase = crate::diag::phase("covers");
+
                 while let Ok(first) = asks.recv() {
                     // (skipping through tracks: only the last asked)
                     let seed = asks.try_iter().last().unwrap_or(first);

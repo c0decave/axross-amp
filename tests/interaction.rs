@@ -74,7 +74,11 @@ fn buttons_keys_equalizer_playlist_url_and_dropped_files() {
         .with_size(egui::vec2(620.0, 860.0))
         .with_step_dt(0.05)
         .build_eframe(move |cc| App::new(cc, vec![folder.clone()]));
+    let frames = axross_amp::diag::frames();
     settle(&mut harness, 10);
+    // (every frame - logic and ui - is a heartbeat of the GUI-stall
+    // watchdog: src/diag.rs)
+    assert!(axross_amp::diag::frames() >= frames + 20);
 
     // the folder came in, walked and sorted; the first track is loaded and wanted
     let s = harness.state().snapshot();
@@ -125,7 +129,14 @@ fn buttons_keys_equalizer_playlist_url_and_dropped_files() {
     assert!(!harness.state().snapshot().muted);
     let face = harness.state().mode();
     harness.key_press(Key::V);
-    settle(&mut harness, 2);
+    // (the step comes at the window's turn - at most THEME_EVERY after the
+    // last one, which a cover or a font coming in may have just taken)
+    for _ in 0..30 {
+        settle(&mut harness, 1);
+        if harness.state().mode() != face {
+            break;
+        }
+    }
     assert_ne!(harness.state().mode(), face);
 
     // a click on the picture: the next face (once it cannot be a double-click);

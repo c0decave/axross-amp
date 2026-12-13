@@ -43,6 +43,7 @@ fn engine_alone(
         .args(["--exact", test, "--nocapture", "--test-threads", "1"])
         .env("AMP_FLOOD_CHILD", secs.to_string())
         .env("HOME", home.path())
+        .env("XDG_STATE_HOME", home.path().join("state"))
         .env("PULSE_SERVER", "unix:/nonexistent")
         .env_remove("PIPEWIRE_REMOTE");
     if let Some(path) = stderr {

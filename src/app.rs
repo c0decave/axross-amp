@@ -596,6 +596,9 @@ impl Scanner {
         let _ = std::thread::Builder::new()
             .name("amp-scan".into())
             .spawn(move || {
+                crate::diag::register_thread();
+                let _phase = crate::diag::phase("scan a folder");
+
                 let mut sent = 0usize;
                 while let Ok(path) = paths.recv() {
                     let result = crate::engine::probe(&path).map(|info| tags_of(&info));
@@ -1481,6 +1484,9 @@ impl App {
         let spawned = std::thread::Builder::new()
             .name("amp-add".into())
             .spawn(move || {
+                crate::diag::register_thread();
+                let _phase = crate::diag::phase("add files");
+
                 let collected = playlist::collect_with(&args, &mut |n| {
                     let _ = tx.send(AddMessage::Found(n));
                     ctx.request_repaint();
@@ -7292,6 +7298,9 @@ impl eframe::App for App {
     /// saved. eframe calls this also while the window is minimised or
     /// covered (and `ui` is not called at all).
     fn logic(&mut self, ctx: &egui::Context, _frame: &mut eframe::Frame) {
+        // (the GUI-stall watchdog's heartbeat, also while minimised: src/diag.rs)
+        let _frame = crate::diag::heartbeat();
+        let _phase = crate::diag::phase("logic");
         drop_held_repeats(ctx);
         // (a change of the layout waiting its turn; the picture's colours)
         self.pump_layout(ctx);
@@ -7351,6 +7360,9 @@ impl eframe::App for App {
     }
 
     fn ui(&mut self, ui: &mut Ui, frame: &mut eframe::Frame) {
+        // (the GUI-stall watchdog's heartbeat: src/diag.rs)
+        let _frame = crate::diag::heartbeat();
+        let _phase = crate::diag::phase("ui");
         crate::offload::frame_begun();
         // a font that panics as a text is laid out or drawn - a damaged
         // file no check foresaw - does not end the program: the fonts of
@@ -7370,6 +7382,8 @@ impl eframe::App for App {
     }
 
     fn on_exit(&mut self) {
+        // (the window closes: the stall watchdog stops - src/diag.rs)
+        crate::diag::gui_closed();
         self.put_back_on_quit();
         self.save(true);
         #[cfg(target_os = "linux")]

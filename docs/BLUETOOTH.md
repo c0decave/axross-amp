@@ -86,7 +86,7 @@ nothing plays, stops them.
 
 - The tab shows the state by the switch and in the device's row: *kept connected*,
   *reconnecting: attempt 3 in 8 s*, or *keep connected paused* and why.
-- The log (`~/.cache/axross-amp/axross-amp.log`) notes each change, the address masked (`XX:XX:XX:XX:EE:01`).
+- What the player prints (in the background: `~/.cache/axross-amp/detached.log`) notes each change, the address masked (`XX:XX:XX:XX:EE:01`).
 - Every D-Bus call runs on a thread of its own; a missing or hanging bus never holds up the
   window, at the start neither (the client starts at once when a device is kept).
 - macOS, Windows and Android have no BlueZ and no switch: the system's Bluetooth settings
