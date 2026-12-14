@@ -511,7 +511,10 @@ fn at_rest_the_watchdog_asks_for_few_frames_and_sees_the_window_wait_for_events(
         return;
     };
     let home = player::Scratch::new("real-window-rest");
-    let display = 40 + (std::process::id() + 23) % 50;
+    // Its own display: the tests of this file run in parallel, and one that
+    // shared the display of a_start_without_usable_graphics_... (+23) had
+    // its Xvfb and window killed by the other's. Offsets in use: 0, 7, 23, 37.
+    let display = 40 + (std::process::id() + 37) % 50;
     let _x = Killed(
         Command::new(xvfb)
             .arg(format!(":{display}"))
