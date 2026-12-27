@@ -327,6 +327,7 @@ fn a_name_that_is_no_utf8_plays() {
     assert!(info.is_ok(), "{path:?}: {info:?}");
     // the program itself, given such a name (with --version: it ends there)
     let out = std::process::Command::new(env!("CARGO_BIN_EXE_axross-amp"))
+        .env("AXROSS_LANG", "en")
         .arg("--version")
         .arg(dir.join(raw))
         .output()

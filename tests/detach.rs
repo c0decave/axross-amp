@@ -17,6 +17,7 @@ use std::time::{Duration, Instant};
 
 fn amp(home: &Path) -> Command {
     let mut c = Command::new(env!("CARGO_BIN_EXE_axross-amp"));
+    c.env("AXROSS_LANG", "en");
     c.env("HOME", home)
         .env("XDG_STATE_HOME", home.join("state"))
         .env("XDG_CACHE_HOME", home.join("cache"))

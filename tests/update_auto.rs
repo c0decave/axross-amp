@@ -196,6 +196,7 @@ fn updater(
     cache: PathBuf,
     self_test: fn(&Path, Version) -> Result<(), String>,
 ) -> Updater {
+    axross_amp::english_for_tests();
     Updater::with_source(
         install,
         Source {

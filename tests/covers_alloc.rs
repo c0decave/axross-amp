@@ -54,6 +54,7 @@ fn window(dir: &std::path::Path) -> egui_kittest::Harness<'static, App> {
         desktop_bus: None,
         headless_audio: true,
         stand_in_covers: true,
+        language: Some(axross_amp::i18n::Lang::En),
     };
     egui_kittest::Harness::builder()
         .with_size(egui::vec2(620.0, 860.0))

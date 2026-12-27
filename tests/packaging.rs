@@ -39,12 +39,13 @@ fn options(text: &str) -> Vec<String> {
 
 #[test]
 fn the_man_page_has_every_option_of_help() {
-    let main = read(&Path::new(ROOT).join("src/main.rs"));
-    let usage = main
-        .split_once("const USAGE: &str = \"")
-        .and_then(|(_, rest)| rest.split_once("\";"))
-        .expect("USAGE in src/main.rs")
-        .0;
+    // (the `--help` text is in the catalog: `cli.help.*`, English)
+    let usage: String = read(&Path::new(ROOT).join("i18n/en.tsv"))
+        .lines()
+        .filter(|l| l.starts_with("cli.help."))
+        .collect::<Vec<_>>()
+        .join("\n");
+    let usage = usage.as_str();
     let help = options(usage);
     assert!(help.len() >= 5, "{help:?}");
     let man = read(&Path::new(ROOT).join("packaging/linux/axross-amp.1")).replace("\\-", "-");

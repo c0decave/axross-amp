@@ -49,6 +49,7 @@ fn app_on(dir: &std::path::Path, bus: &str, args: Vec<String>) -> Harness<'stati
         // coming and their accent are part of what is tested - review of
         // 0.17.1, L4)
         stand_in_covers: true,
+        language: Some(axross_amp::i18n::Lang::En),
     };
     Harness::builder()
         .with_size(egui::vec2(620.0, 860.0))

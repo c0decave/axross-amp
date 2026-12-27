@@ -20,6 +20,7 @@ fn window(dir: &Path, args: Vec<String>) -> Harness<'static, App> {
         desktop_bus: None,
         headless_audio: true,
         stand_in_covers: false,
+        language: Some(axross_amp::i18n::Lang::En),
     };
     Harness::builder()
         .with_size(egui::vec2(620.0, 860.0))
@@ -286,6 +287,7 @@ fn a_picture_of_the_row_of_buttons() {
         desktop_bus: None,
         headless_audio: true,
         stand_in_covers: false,
+        language: Some(axross_amp::i18n::Lang::En),
     };
     let args = two_tracks(&home);
     let mut h = Harness::builder()

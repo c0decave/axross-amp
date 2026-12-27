@@ -136,6 +136,7 @@ fn run(
     let runtime = home.join("runtime");
     std::fs::create_dir_all(&runtime).unwrap();
     let mut command = Command::new(env!("CARGO_BIN_EXE_axross-amp"));
+    command.env("AXROSS_LANG", "en");
     command
         .arg("--new-instance")
         .arg(music)
@@ -329,6 +330,7 @@ fn sigterm_closes_the_window_as_its_close_button_does() {
     let runtime = home.join("runtime");
     std::fs::create_dir_all(&runtime).unwrap();
     let mut command = Command::new(env!("CARGO_BIN_EXE_axross-amp"));
+    command.env("AXROSS_LANG", "en");
     command
         .args(["--new-instance", "--foreground"])
         .env("DISPLAY", format!(":{display}"))
@@ -395,6 +397,7 @@ fn a_missing_window_library_is_said_not_a_panic() {
     let runtime = home.join("runtime");
     std::fs::create_dir_all(&runtime).unwrap();
     let out = Command::new(env!("CARGO_BIN_EXE_axross-amp"))
+        .env("AXROSS_LANG", "en")
         .args(["--new-instance", "--foreground"])
         .env("DISPLAY", ":97")
         .env_remove("WAYLAND_DISPLAY")
@@ -450,6 +453,7 @@ fn a_start_without_usable_graphics_says_what_can_be_tried() {
     let runtime = home.join("runtime");
     std::fs::create_dir_all(&runtime).unwrap();
     let mut command = Command::new(env!("CARGO_BIN_EXE_axross-amp"));
+    command.env("AXROSS_LANG", "en");
     command
         .args(["--new-instance", "--foreground"])
         .env("DISPLAY", format!(":{display}"))
@@ -529,6 +533,7 @@ fn at_rest_the_watchdog_asks_for_few_frames_and_sees_the_window_wait_for_events(
     std::fs::create_dir_all(&runtime).unwrap();
     let stats = home.join("stats");
     let mut command = Command::new(env!("CARGO_BIN_EXE_axross-amp"));
+    command.env("AXROSS_LANG", "en");
     command
         .args(["--new-instance", "--foreground"])
         .env("DISPLAY", format!(":{display}"))

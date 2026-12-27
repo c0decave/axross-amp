@@ -123,6 +123,7 @@ impl Output {
 }
 
 fn wait_for(engine: &Engine, secs: f32, mut want: impl FnMut(&Event) -> bool) -> Vec<String> {
+    axross_amp::english_for_tests();
     let end = Instant::now() + Duration::from_secs_f32(secs);
     let mut seen = Vec::new();
     while Instant::now() < end {
@@ -158,6 +159,7 @@ fn describe(event: &Event) -> String {
 }
 
 fn load(engine: &Engine, path: &str, generation: u64) {
+    axross_amp::english_for_tests();
     engine.send(Command::Load {
         path: path.to_owned(),
         start_ms: 0,

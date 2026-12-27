@@ -73,6 +73,7 @@ fn player(dir: &Path, track: &Path, frames: usize) -> Harness<'static, App> {
         desktop_bus: None,
         headless_audio: true,
         stand_in_covers: false,
+        language: Some(axross_amp::i18n::Lang::En),
     };
     let args = vec![track.to_string_lossy().into_owned()];
     let mut h = Harness::builder()

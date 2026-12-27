@@ -70,6 +70,7 @@ fn buttons_keys_equalizer_playlist_url_and_dropped_files() {
     }
     std::fs::write(home.join("music/notes.txt"), "not audio").unwrap();
     let folder = home.join("music").to_string_lossy().into_owned();
+    axross_amp::english_for_tests();
     let mut harness = Harness::builder()
         .with_size(egui::vec2(620.0, 860.0))
         .with_step_dt(0.05)

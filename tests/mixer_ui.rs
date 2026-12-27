@@ -55,6 +55,7 @@ fn the_mixer_tab_shows_the_sound_server_and_acts() {
                     desktop_bus: None,
                     headless_audio: true,
                     stand_in_covers: false,
+                    language: Some(axross_amp::i18n::Lang::En),
                 },
             )
         });

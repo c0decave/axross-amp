@@ -24,6 +24,7 @@ fn window(dir: &std::path::Path, size: egui::Vec2) -> Harness<'static, App> {
         desktop_bus: None,
         headless_audio: true,
         stand_in_covers: false,
+        language: Some(axross_amp::i18n::Lang::En),
     };
     Harness::builder()
         .with_size(size)

@@ -119,6 +119,7 @@ fn the_bluetooth_tab_pairs_connects_and_makes_a_headset_the_output() {
                     desktop_bus: None,
                     headless_audio: true,
                     stand_in_covers: false,
+                    language: Some(axross_amp::i18n::Lang::En),
                 },
             )
         });

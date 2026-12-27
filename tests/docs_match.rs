@@ -20,6 +20,7 @@ fn flat(text: &str) -> String {
 #[test]
 fn the_background_start_is_described_as_it_is() {
     let help = Command::new(env!("CARGO_BIN_EXE_axross-amp"))
+        .env("AXROSS_LANG", "en")
         .arg("--help")
         .output()
         .unwrap();
@@ -143,6 +144,7 @@ fn the_readme_opens_with_screenshots_then_punchlines_then_quickstart() {
 #[test]
 fn the_help_names_every_option_and_key() {
     let help = Command::new(env!("CARGO_BIN_EXE_axross-amp"))
+        .env("AXROSS_LANG", "en")
         .arg("--help")
         .output()
         .unwrap();

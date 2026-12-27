@@ -10,6 +10,7 @@ use std::process::Command;
 #[test]
 fn no_menu_item_takes_cmd_q() {
     let out = Command::new(env!("CARGO_BIN_EXE_axross-amp"))
+        .env("AXROSS_LANG", "en")
         .env(axross_amp::macos_menu::CHECK_ENV, "1")
         .output()
         .expect("the program starts");

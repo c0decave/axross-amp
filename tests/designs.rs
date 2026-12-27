@@ -33,6 +33,7 @@ fn window(dir: &Path, args: Vec<String>, size: egui::Vec2) -> Harness<'static, A
         // coming and their accent are part of what is tested - review of
         // 0.17.1, L4)
         stand_in_covers: true,
+        language: Some(axross_amp::i18n::Lang::En),
     };
     Harness::builder()
         .with_size(size)

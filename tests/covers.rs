@@ -166,6 +166,7 @@ fn window(dir: &std::path::Path) -> Harness<'static, App> {
         desktop_bus: None,
         headless_audio: true,
         stand_in_covers: true,
+        language: Some(axross_amp::i18n::Lang::En),
     };
     Harness::builder()
         .with_size(egui::vec2(620.0, 860.0))
@@ -353,6 +354,7 @@ fn an_untagged_track_after_an_album_track_gets_its_own_cover() {
         desktop_bus: None,
         headless_audio: true,
         stand_in_covers: true,
+        language: Some(axross_amp::i18n::Lang::En),
     };
     let args = vec![a_s.clone(), b_s.clone()];
     let mut h = Harness::builder()

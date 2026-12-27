@@ -43,6 +43,7 @@ fn window(dir: &std::path::Path, size: egui::Vec2, dt: f32, gpu: bool) -> Harnes
         desktop_bus: None,
         headless_audio: true,
         stand_in_covers: false,
+        language: Some(axross_amp::i18n::Lang::En),
     };
     // (no Hebrew font is bundled: its letters drawn as boxes)
     let b = Harness::builder()
@@ -314,6 +315,7 @@ fn it_moves_on_while_paused() {
         desktop_bus: None,
         headless_audio: true,
         stand_in_covers: false,
+        language: Some(axross_amp::i18n::Lang::En),
     };
     let args = vec![file.to_string_lossy().into_owned()];
     let mut h = Harness::builder()

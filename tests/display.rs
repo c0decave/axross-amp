@@ -30,6 +30,7 @@ fn window(dir: &Path, args: Vec<String>) -> Harness<'static, App> {
         desktop_bus: None,
         headless_audio: true,
         stand_in_covers: false,
+        language: Some(axross_amp::i18n::Lang::En),
     };
     Harness::builder()
         .with_size(egui::vec2(620.0, 860.0))
@@ -554,6 +555,7 @@ fn the_guard_is_given_the_display_in_points() {
         desktop_bus: None,
         headless_audio: true,
         stand_in_covers: false,
+        language: Some(axross_amp::i18n::Lang::En),
     };
     let mut h = Harness::builder()
         .with_size(egui::vec2(620.0, 860.0))
