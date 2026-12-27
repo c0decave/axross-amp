@@ -252,6 +252,7 @@ fn macos_languages() -> Vec<String> {
 }
 
 #[cfg(windows)]
+#[allow(unsafe_code)] // (a consumer may deny unsafe_code: these are the only unsafe calls)
 mod win {
     // Declared here, like diag.rs does, so that no windows-sys feature of a consumer changes.
     #[link(name = "kernel32")]
@@ -267,6 +268,7 @@ mod win {
 }
 
 #[cfg(windows)]
+#[allow(unsafe_code)]
 fn windows_languages() -> Vec<String> {
     const MUI_LANGUAGE_NAME: u32 = 0x8;
     let mut out = Vec::new();
@@ -661,6 +663,16 @@ pub fn init(catalogs: Catalogs, over: Option<&str>) -> Lang {
 
 /// [`init`] with the detection already done (or injected by a test).
 pub fn load(catalogs: Catalogs, lang: Lang) {
+    let new = build(catalogs, lang);
+    if let Ok(mut s) = state().write() {
+        *s = new;
+    }
+    if let Ok(mut r) = reported().lock() {
+        r.clear();
+    }
+}
+
+fn build(catalogs: Catalogs, lang: Lang) -> State {
     let mut maps: [HashMap<String, String>; 4] = Default::default();
     for (l, src) in catalogs {
         match parse(src) {
@@ -670,13 +682,7 @@ pub fn load(catalogs: Catalogs, lang: Lang) {
             Err(e) => log::error!("i18n: catalog {} is broken, {e}", l.code()),
         }
     }
-    if let Ok(mut s) = state().write() {
-        s.maps = maps;
-        s.lang = lang;
-    }
-    if let Ok(mut r) = reported().lock() {
-        r.clear();
-    }
+    State { lang, maps }
 }
 
 /// The current language.
@@ -1130,7 +1136,7 @@ mod tests {
         for n in (0..=30).chain(100..=125).chain(1000..=1025) {
             let want = if n == 1 {
                 One
-            } else if few.contains(&n) || (n >= 32 && n < 35 && n % 10 >= 2 && n % 10 <= 4) {
+            } else if few.contains(&n) || ((32..35).contains(&n) && (2..=4).contains(&(n % 10))) {
                 Few
             } else {
                 Many
@@ -1211,7 +1217,7 @@ mod tests {
         assert_eq!(found.into_iter().collect::<Vec<_>>(), ["k.one", "k.two"]);
     }
 
-    // The runtime tests share the process-global state: they run in one test.
+    // A private State: the global one belongs to the GUI tests running at the same time.
     #[test]
     fn runtime_fallback_chain_plurals_and_live_switch() {
         // pl has no 'only.de' and no 'only.en'; de has 'only.de'; en has both
@@ -1221,27 +1227,27 @@ mod tests {
             (Lang::Pl, "hi\tCześć {name}\nfiles.one\t{count} plik\nfiles.few\t{count} pliki\nfiles.many\t{count} plików\nfiles.other\t{count} pliku\n"),
             (Lang::Es, "this is not a catalog\n"),
         ];
-        load(CAT, Lang::Pl);
-        assert_eq!(lang(), Lang::Pl);
-        assert_eq!(t!("hi", name = "Ola"), "Cześć Ola");
-        assert_eq!(t!("only.de"), "nur de"); // pl -> de
-        assert_eq!(t!("only.en"), "only en"); // pl -> de -> en
-        assert_eq!(t!("nothing.here"), "nothing.here"); // the key itself
-        assert_eq!(t!("files", count = 1), "1 plik");
-        assert_eq!(t!("files", count = 3), "3 pliki");
-        assert_eq!(t!("files", count = 5), "5 plików");
-        assert_eq!(t!("files", count = 22), "22 pliki");
-        assert_eq!(t!("files", count = 12), "12 plików");
-        assert_eq!(t!("files", count = 1.5), "1.5 pliku");
-        assert_eq!(t!("hi"), "Cześć {name}"); // a missing argument stays visible
+        let mut st = build(CAT, Lang::Pl);
+        assert_eq!(st.lang, Lang::Pl);
+        assert_eq!(lookup(&st, "hi", &[("name", Value::from("Ola"))]), "Cześć Ola");
+        assert_eq!(lookup(&st, "only.de", &[]), "nur de"); // pl -> de
+        assert_eq!(lookup(&st, "only.en", &[]), "only en"); // pl -> de -> en
+        assert_eq!(lookup(&st, "nothing.here", &[]), "nothing.here"); // the key itself
+        assert_eq!(lookup(&st, "files", &[("count", Value::from(1))]), "1 plik");
+        assert_eq!(lookup(&st, "files", &[("count", Value::from(3))]), "3 pliki");
+        assert_eq!(lookup(&st, "files", &[("count", Value::from(5))]), "5 plików");
+        assert_eq!(lookup(&st, "files", &[("count", Value::from(22))]), "22 pliki");
+        assert_eq!(lookup(&st, "files", &[("count", Value::from(12))]), "12 plików");
+        assert_eq!(lookup(&st, "files", &[("count", Value::from(1.5))]), "1.5 pliku");
+        assert_eq!(lookup(&st, "hi", &[]), "Cześć {name}"); // a missing argument stays visible
         // live switch; es is broken (left out): falls to de
-        set_lang(Lang::En);
-        assert_eq!(t!("files", count = 1), "1 file");
-        assert_eq!(t!("files", count = 0), "0 files");
-        set_lang(Lang::Es);
-        assert_eq!(t!("hi", name = "x"), "Hallo x");
-        assert_eq!(t!("files", count = 2,), "2 Dateien");
-        load(CAT, Lang::De);
-        assert_eq!(t!("files", count = 1), "1 Datei");
+        st.lang = Lang::En;
+        assert_eq!(lookup(&st, "files", &[("count", Value::from(1))]), "1 file");
+        assert_eq!(lookup(&st, "files", &[("count", Value::from(0))]), "0 files");
+        st.lang = Lang::Es;
+        assert_eq!(lookup(&st, "hi", &[("name", Value::from("x"))]), "Hallo x");
+        assert_eq!(lookup(&st, "files", &[("count", Value::from(2))]), "2 Dateien");
+        st = build(CAT, Lang::De);
+        assert_eq!(lookup(&st, "files", &[("count", Value::from(1))]), "1 Datei");
     }
 }

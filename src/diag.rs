@@ -5549,6 +5549,8 @@ mod tests {
                 mark_exit(7);
                 std::process::exit(7);
             }
+            // (its test is Unix-only: libc is a Unix-only dependency of this file)
+            #[cfg(unix)]
             "exit-library" => {
                 init(child_config(&dir, None)).unwrap();
                 // SAFETY: exit(3) ends the process; the atexit handlers run.
