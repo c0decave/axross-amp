@@ -94,7 +94,7 @@ impl Read for Body {
                         if started.elapsed() >= STALL {
                             return Err(io::Error::new(
                                 io::ErrorKind::TimedOut,
-                                format!("no data for {} s", STALL.as_secs()),
+                                t!("net.err.no_data", secs = STALL.as_secs()),
                             ));
                         }
                     }
@@ -382,7 +382,7 @@ fn request(url: &str, stops: &Stops) -> Result<Response, String> {
         Err(ureq::Error::Protocol(e)) if url.to_ascii_lowercase().starts_with("http://") => {
             icy_request(url, stops).map_err(|why| format!("{e} ({why})"))
         }
-        Err(ureq::Error::StatusCode(code)) => Err(format!("the server answered {code}")),
+        Err(ureq::Error::StatusCode(code)) => Err(t!("net.err.server_answered", code = code)),
         Err(e) => Err(e.to_string()),
     }
 }
@@ -426,11 +426,11 @@ fn icy_request(url: &str, stops: &Stops) -> Result<Response, String> {
     let mut byte = [0u8; 1];
     while !head.ends_with(b"\r\n\r\n") && !head.ends_with(b"\n\n") {
         if head.len() > 16 * 1024 {
-            return Err("an answer with too long a head".into());
+            return Err(t!("net.err.long_head"));
         }
         match socket.read(&mut byte) {
             Ok(1) => head.push(byte[0]),
-            Ok(_) => return Err("the server closed the connection".into()),
+            Ok(_) => return Err(t!("net.err.closed")),
             // (a signal to this thread - a socket read with a timeout is not
             // restarted - is no failure of the server's)
             Err(e) if e.kind() == std::io::ErrorKind::Interrupted => continue,
@@ -442,7 +442,10 @@ fn icy_request(url: &str, stops: &Stops) -> Result<Response, String> {
     let status = lines.next().unwrap_or("");
     let code = status.split_whitespace().nth(1).unwrap_or("");
     if !(status.starts_with("ICY ") || status.starts_with("HTTP/")) || code != "200" {
-        return Err(format!("the server answered {:?}", clean(status)));
+        return Err(t!(
+            "net.err.server_status",
+            status = format!("{:?}", clean(status))
+        ));
     }
     let headers = lines
         .filter_map(|l| l.split_once(':'))
@@ -526,13 +529,13 @@ pub fn open(
                 .body
                 .take(MAX_PLAYLIST_BYTES)
                 .read_to_string(&mut text)
-                .map_err(|e| format!("the playlist could not be read ({e})"))?;
+                .map_err(|e| t!("net.err.playlist_unreadable", why = e.to_string()))?;
             if text.contains("#EXT-X-") {
-                return Err("an HLS stream (segments in an .m3u8) - not supported".into());
+                return Err(t!("net.err.hls"));
             }
             let entries = playlist_entries(&text, pls);
             let Some(first) = entries.first() else {
-                return Err("the playlist names no http(s) stream".into());
+                return Err(t!("net.err.no_stream"));
             };
             url = first.clone();
             continue;
@@ -591,7 +594,7 @@ pub fn open(
             },
         ));
     }
-    Err("playlists point to playlists too deep".into())
+    Err(t!("net.err.too_deep"))
 }
 
 /// Read the body into `tx` (the ICY metadata taken out), until it ends,
@@ -670,7 +673,7 @@ pub fn open(
     _cancel: Arc<AtomicBool>,
     _on_title: Box<dyn FnMut(String) + Send + Sync>,
 ) -> Result<(Answer, Body), String> {
-    Err("no network in this build: only the device's own files play".into())
+    Err(t!("net.err.no_network"))
 }
 
 #[cfg(test)]

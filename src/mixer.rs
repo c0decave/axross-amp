@@ -125,7 +125,7 @@ impl Stream {
         } else if !self.media.is_empty() {
             self.media.clone()
         } else {
-            format!("Stream #{}", self.index)
+            t!("mixer.err.stream", index = self.index)
         }
     }
 }
@@ -648,7 +648,7 @@ impl Action {
                     valid_name(name, "device name")?,
                 ];
                 args.extend(volume_values(channels, *percent)?);
-                (args, format!("set the volume of {name}"))
+                (args, t!("mixer.what.volume_device", name = name.as_str()))
             }
             Action::StreamVolume {
                 kind,
@@ -662,7 +662,7 @@ impl Action {
                     index.to_string(),
                 ];
                 args.extend(volume_values(channels, *percent)?);
-                (args, "set the volume of the stream".into())
+                (args, t!("mixer.what.volume_stream"))
             }
             Action::DeviceMute { kind, name, muted } => (
                 vec![
@@ -671,7 +671,7 @@ impl Action {
                     valid_name(name, "device name")?,
                     s(if *muted { "1" } else { "0" }),
                 ],
-                format!("mute {name}"),
+                t!("mixer.what.mute_device", name = name.as_str()),
             ),
             Action::StreamMute { kind, index, muted } => (
                 vec![
@@ -680,7 +680,7 @@ impl Action {
                     index.to_string(),
                     s(if *muted { "1" } else { "0" }),
                 ],
-                "mute the stream".into(),
+                t!("mixer.what.mute_stream"),
             ),
             Action::Default { kind, name } => {
                 if !matches!(kind, Kind::Sink | Kind::Source) {
@@ -692,7 +692,7 @@ impl Action {
                         format!("set-default-{}", kind.key()),
                         valid_name(name, "device name")?,
                     ],
-                    format!("make {name} the default"),
+                    t!("mixer.what.default", name = name.as_str()),
                 )
             }
             Action::Move {
@@ -710,7 +710,7 @@ impl Action {
                         index.to_string(),
                         valid_name(device, "device name")?,
                     ],
-                    format!("move the stream to {device}"),
+                    t!("mixer.what.move_stream", device = device.as_str()),
                 )
             }
             Action::Port { kind, device, port } => (
@@ -720,7 +720,11 @@ impl Action {
                     valid_name(device, "device name")?,
                     valid_name(port, "port name")?,
                 ],
-                format!("switch {device} to {port}"),
+                t!(
+                    "mixer.what.port",
+                    device = device.as_str(),
+                    port = port.as_str()
+                ),
             ),
             Action::Profile { card, profile } => (
                 vec![
@@ -729,7 +733,11 @@ impl Action {
                     valid_name(card, "card name")?,
                     valid_name(profile, "profile name")?,
                 ],
-                format!("switch {card} to {profile}"),
+                t!(
+                    "mixer.what.profile",
+                    card = card.as_str(),
+                    profile = profile.as_str()
+                ),
             ),
         })
     }
@@ -744,25 +752,26 @@ pub fn error_sentence(what: &str, stderr: &str) -> String {
         .unwrap_or("");
     let low = line.to_ascii_lowercase();
     let reason = [
-        ("no such entity", "it does not exist (any more)"),
-        ("access denied", "the sound server refused it"),
-        (
-            "invalid argument",
-            "the sound server did not accept the value",
-        ),
-        ("not supported", "the sound server does not support it"),
+        ("no such entity", "mixer.err.reason_gone"),
+        ("access denied", "mixer.err.reason_refused"),
+        ("invalid argument", "mixer.err.reason_value"),
+        ("not supported", "mixer.err.reason_unsupported"),
     ]
     .iter()
     .find(|(k, _)| low.contains(k))
-    .map(|(_, t)| (*t).to_owned())
+    .map(|(_, key)| crate::i18n::tr(key, &[]))
     .unwrap_or_else(|| {
         if line.is_empty() {
-            "pactl failed without saying why".into()
+            t!("mixer.err.reason_silent")
         } else {
             line.to_owned()
         }
     });
-    format!("Could not {what}: {}.", reason.trim_end_matches('.'))
+    t!(
+        "mixer.err.could_not",
+        what = what,
+        reason = reason.trim_end_matches('.')
+    )
 }
 
 // -- running pactl ------------------------------------------------------------------------------
@@ -783,7 +792,7 @@ pub fn run(args: &[String]) -> Result<(bool, String, String), String> {
         .spawn()
         .map_err(|e| {
             if e.kind() == std::io::ErrorKind::NotFound {
-                "pactl is not installed".to_owned()
+                t!("mixer.err.pactl_missing")
             } else {
                 e.to_string()
             }
@@ -808,10 +817,10 @@ pub fn run(args: &[String]) -> Result<(bool, String, String), String> {
         if started.elapsed() > TIMEOUT {
             let _ = child.kill();
             let _ = child.wait();
-            return Err(format!(
-                "pactl {} took longer than {} s",
-                args.join(" "),
-                TIMEOUT.as_secs()
+            return Err(t!(
+                "mixer.err.pactl_slow",
+                args = args.join(" "),
+                secs = TIMEOUT.as_secs()
             ));
         }
         thread::sleep(Duration::from_millis(5));
@@ -859,11 +868,9 @@ pub fn refresh() -> Result<Snapshot, String> {
         let (ok, out, err) = run(&args)?;
         if !ok {
             if is_connection_failure(&err) {
-                return Err(
-                    "No sound server answers (PulseAudio or PipeWire is not running).".into(),
-                );
+                return Err(t!("mixer.err.no_server"));
             }
-            return Err(error_sentence(&format!("read the {key}"), &err));
+            return Err(error_sentence(&t!("mixer.what.read", key = key), &err));
         }
         outputs.insert(key, out);
     }
@@ -1008,7 +1015,7 @@ fn worker(
     match run(&["--version".to_owned()]) {
         Err(why) => {
             return set(&|v| {
-                v.status = Status::Unavailable(format!("The system mixer needs pactl: {why}."))
+                v.status = Status::Unavailable(t!("mixer.err.needs_pactl", why = why.as_str()))
             });
         }
         Ok((_, out, _)) => {
@@ -1016,9 +1023,7 @@ fn worker(
                 && major < MIN_MAJOR
             {
                 return set(&|v| {
-                    v.status = Status::Unavailable(format!(
-                        "pactl {major} is too old: the system mixer needs pactl 16 or newer."
-                    ))
+                    v.status = Status::Unavailable(t!("mixer.err.pactl_old", major = major))
                 });
             }
         }
@@ -1076,7 +1081,11 @@ fn act(action: &Action, set: SetView<'_>) {
     let outcome = action.command().and_then(|(args, what)| match run(&args) {
         Ok((true, _, _)) => Ok(()),
         Ok((false, _, err)) => Err(error_sentence(&what, &err)),
-        Err(why) => Err(format!("Could not {what}: {why}.")),
+        Err(why) => Err(t!(
+            "mixer.err.could_not",
+            what = what.as_str(),
+            reason = why.as_str()
+        )),
     });
     set(&|v| v.error = outcome.clone().err().unwrap_or_default());
 }
@@ -1193,6 +1202,7 @@ mod tests {
 
     #[test]
     fn the_displays_a_sink_or_a_port_plays_on_are_read() {
+        crate::english_for_tests();
         let sinks = r#"[
             {"index": 70, "name": "alsa_output.hdmi-stereo", "description": "HDMI",
              "properties": {"device.product.name": "DELL U2415"}},
@@ -1231,6 +1241,7 @@ mod tests {
 
     #[test]
     fn names_that_would_be_options_or_carry_controls_are_refused() {
+        crate::english_for_tests();
         assert!(valid_name("-x", "device name").is_err());
         assert!(valid_name("a\nb", "device name").is_err());
         assert!(valid_name("", "device name").is_err());
@@ -1249,6 +1260,7 @@ mod tests {
 
     #[test]
     fn a_volume_keeps_the_balance_and_is_clamped() {
+        crate::english_for_tests();
         let ch = vec![
             Channel {
                 name: "front-left".into(),
@@ -1283,6 +1295,7 @@ mod tests {
 
     #[test]
     fn events_and_versions_and_errors() {
+        crate::english_for_tests();
         assert!(wants_refresh("Event 'change' on sink #56"));
         assert!(wants_refresh("Event 'new' on sink-input #120"));
         assert!(!wants_refresh("Event 'change' on client #3"));

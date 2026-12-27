@@ -71,15 +71,15 @@ fn ink_on(fill: Color32) -> Color32 {
 /// What a device is, in words: its kind and how it is connected.
 fn kind_words(d: &Device) -> String {
     let what = if d.kind == Kind::Sink {
-        "Output"
+        t!("mixer.output")
     } else {
-        "Input"
+        t!("mixer.input")
     };
     let how = match d.bus.as_str() {
-        "bluetooth" => " · Bluetooth",
-        "usb" => " · USB",
-        "pci" => " · built in",
-        _ => "",
+        "bluetooth" => format!(" · {}", t!("mixer.bus_bluetooth")),
+        "usb" => format!(" · {}", t!("mixer.bus_usb")),
+        "pci" => format!(" · {}", t!("mixer.bus_builtin")),
+        _ => String::new(),
     };
     let form = if d.form_factor.is_empty() {
         String::new()
@@ -135,8 +135,12 @@ fn volume_row(
     ui.horizontal(|ui| {
         if ui
             .add(egui::Button::new(if muted { "🔇" } else { "🔊" }).frame(false))
-            .accessible_name(format!("Mute {label}"))
-            .on_hover_text(if muted { "Unmute" } else { "Mute" })
+            .accessible_name(t!("mixer.mute_label", label = label))
+            .on_hover_text(if muted {
+                t!("mixer.unmute")
+            } else {
+                t!("mixer.mute")
+            })
             .clicked()
         {
             new_mute = Some(!muted);
@@ -148,9 +152,9 @@ fn volume_row(
                     .show_value(false)
                     .trailing_fill(true),
             )
-            .accessible_name(format!("Volume of {label}"))
+            .accessible_name(t!("mixer.volume_of", label = label))
             .on_hover_text(if max > 100.0 {
-                format!("{value:.0} % (above 100 %: amplified)")
+                t!("mixer.volume_amplified", value = format!("{value:.0}"))
             } else {
                 format!("{value:.0} %")
             });
@@ -173,7 +177,7 @@ fn volume_row(
 fn device_rows(ui: &mut Ui, mixer: &Mixer, devices: &[Device], title: &str, accent: Color32) {
     section(ui, title, Some(devices.len()));
     if devices.is_empty() {
-        ui.label(RichText::new("none").color(crate::theme::current().muted));
+        ui.label(RichText::new(t!("mixer.none")).color(crate::theme::current().muted));
     }
     grid(ui, devices, |ui, d| {
         card(ui, crate::theme::current().surface, |ui| {
@@ -189,8 +193,8 @@ fn device_rows(ui: &mut Ui, mixer: &Mixer, devices: &[Device], title: &str, acce
                 });
                 ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
                     if d.is_default {
-                        pill(ui, "default", accent, ink_on(accent));
-                    } else if ui.small_button("Make default").clicked() {
+                        pill(ui, &t!("mixer.default"), accent, ink_on(accent));
+                    } else if ui.small_button(t!("mixer.make_default")).clicked() {
                         mixer.act(Action::Default {
                             kind: d.kind,
                             name: d.name.clone(),
@@ -199,15 +203,11 @@ fn device_rows(ui: &mut Ui, mixer: &Mixer, devices: &[Device], title: &str, acce
                 });
             });
             // (an output and an input often share a name: the kind tells them apart)
-            let which = format!(
-                "{} {}",
-                if d.kind == Kind::Sink {
-                    "output"
-                } else {
-                    "input"
-                },
-                d.label()
-            );
+            let which = if d.kind == Kind::Sink {
+                t!("mixer.which_output", label = d.label())
+            } else {
+                t!("mixer.which_input", label = d.label())
+            };
             let (volume, mute) = volume_row(ui, &which, d.volume_percent(), d.muted, MAX_PERCENT);
             if let Some(percent) = volume {
                 mixer.act(Action::DeviceVolume {
@@ -237,7 +237,7 @@ fn device_rows(ui: &mut Ui, mixer: &Mixer, devices: &[Device], title: &str, acce
                     .show_ui(ui, |ui| {
                         for p in &d.ports {
                             let text = if p.available == Some(false) {
-                                format!("{} (unplugged)", p.description)
+                                t!("mixer.unplugged", description = p.description.as_str())
                             } else {
                                 p.description.clone()
                             };
@@ -245,7 +245,7 @@ fn device_rows(ui: &mut Ui, mixer: &Mixer, devices: &[Device], title: &str, acce
                         }
                     })
                     .response
-                    .accessible_name(format!("Port of {which}"));
+                    .accessible_name(t!("mixer.port_of", which = which.as_str()));
                 if port != d.active_port {
                     mixer.act(Action::Port {
                         kind: d.kind,
@@ -261,7 +261,7 @@ fn device_rows(ui: &mut Ui, mixer: &Mixer, devices: &[Device], title: &str, acce
 fn stream_rows(ui: &mut Ui, mixer: &Mixer, streams: &[Stream], devices: &[Device], title: &str) {
     section(ui, title, Some(streams.len()));
     if streams.is_empty() {
-        ui.label(RichText::new("none").color(crate::theme::current().muted));
+        ui.label(RichText::new(t!("mixer.none")).color(crate::theme::current().muted));
     }
     grid(ui, streams, |ui, st| {
         card(ui, crate::theme::current().surface, |ui| {
@@ -275,7 +275,7 @@ fn stream_rows(ui: &mut Ui, mixer: &Mixer, streams: &[Stream], devices: &[Device
                     .size(18.0),
                 );
                 let label = if st.is_own() {
-                    "axross-amp (this player)".to_owned()
+                    t!("mixer.own_stream")
                 } else {
                     st.label()
                 };
@@ -290,7 +290,7 @@ fn stream_rows(ui: &mut Ui, mixer: &Mixer, streams: &[Stream], devices: &[Device
                 }
                 if st.corked {
                     ui.label(
-                        RichText::new("paused")
+                        RichText::new(t!("mixer.paused"))
                             .small()
                             .color(crate::theme::current().muted),
                     );
@@ -334,7 +334,7 @@ fn stream_rows(ui: &mut Ui, mixer: &Mixer, streams: &[Stream], devices: &[Device
                     }
                 })
                 .response
-                .accessible_name(format!("Device of {}", st.label()));
+                .accessible_name(t!("mixer.device_of", label = st.label()));
             if target != st.device_index
                 && let Some(d) = devices.iter().find(|d| Some(d.index) == target)
             {
@@ -404,7 +404,7 @@ fn page_body(
     card(ui, tint, |ui| {
         ui.horizontal(|ui| {
             ui.label(RichText::new("🎵").size(22.0));
-            ui.label(RichText::new("This player").strong().size(16.0));
+            ui.label(RichText::new(t!("mixer.this_player")).strong().size(16.0));
         });
         let devices = page
             .devices
@@ -412,34 +412,34 @@ fn page_body(
             .clone();
         let mut rescan = false;
         ui.horizontal(|ui| {
-            ui.label("Output");
+            ui.label(t!("mixer.output_label"));
             let mut chosen = output.to_owned();
             let label = if chosen.is_empty() {
-                "System default".to_owned()
+                t!("mixer.system_default")
             } else {
                 devices
                     .iter()
                     .find(|(id, _)| *id == chosen)
                     .map(|(_, n)| n.clone())
-                    .unwrap_or_else(|| format!("{chosen} (not there)"))
+                    .unwrap_or_else(|| t!("mixer.not_there", id = chosen.as_str()))
             };
             ComboBox::from_id_salt("player-output")
                 .selected_text(label)
                 .width(ui.available_width() - 40.0)
                 .show_ui(ui, |ui| {
-                    ui.selectable_value(&mut chosen, String::new(), "System default");
+                    ui.selectable_value(&mut chosen, String::new(), t!("mixer.system_default"));
                     for (id, name) in devices.iter() {
                         ui.selectable_value(&mut chosen, id.clone(), name);
                     }
                 })
                 .response
-                .accessible_name("Output of this player");
+                .accessible_name(t!("mixer.player_output"));
             if chosen != output {
                 changes.push(PlayerChange::Output(chosen));
             }
             if ui
                 .small_button("↻")
-                .on_hover_text("Look for output devices again")
+                .on_hover_text(t!("mixer.rescan"))
                 .clicked()
             {
                 rescan = true;
@@ -449,7 +449,13 @@ fn page_body(
             page.devices = None;
         }
         // (the player's own volume goes to 100 %: above, the system's)
-        let (vol, mute) = volume_row(ui, "this player", volume as f64, muted, 100.0);
+        let (vol, mute) = volume_row(
+            ui,
+            &t!("mixer.this_player_label"),
+            volume as f64,
+            muted,
+            100.0,
+        );
         if let Some(v) = vol {
             changes.push(PlayerChange::Volume(v.min(100.0) as u32));
         }
@@ -457,7 +463,7 @@ fn page_body(
             changes.push(PlayerChange::Muted(m));
         }
         let mut eq = eq_on;
-        if ui.checkbox(&mut eq, "Equalizer").changed() {
+        if ui.checkbox(&mut eq, t!("mixer.equalizer")).changed() {
             changes.push(PlayerChange::Equalizer(eq));
         }
     });
@@ -465,22 +471,20 @@ fn page_body(
     // -- the system
     ui.add_space(14.0);
     ui.horizontal(|ui| {
-        ui.label(RichText::new("System").strong().size(18.0));
+        ui.label(RichText::new(t!("mixer.system")).strong().size(18.0));
         ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
-            ui.checkbox(&mut page.show_monitors, "Show monitor inputs");
+            ui.checkbox(&mut page.show_monitors, t!("mixer.show_monitors"));
         });
     });
     let mixer = page.mixer.get_or_insert_with(|| Mixer::start(wake));
     let view = mixer.view();
     match &view.status {
         Status::Starting => {
-            ui.label(
-                RichText::new("Asking the sound server…").color(crate::theme::current().muted),
-            );
+            ui.label(RichText::new(t!("mixer.asking")).color(crate::theme::current().muted));
         }
         Status::Unavailable(why) => {
             ui.label(RichText::new(why).color(crate::theme::current().warn));
-            if ui.button("Try again").clicked() {
+            if ui.button(t!("mixer.try_again")).clicked() {
                 page.mixer = None;
             }
             return;
@@ -491,17 +495,23 @@ fn page_body(
         ui.label(RichText::new(&view.error).color(crate::theme::current().bad));
     }
     let s = &view.snapshot;
-    device_rows(ui, mixer, &s.sinks, "Outputs", accent);
+    device_rows(ui, mixer, &s.sinks, &t!("mixer.outputs"), accent);
     let inputs: Vec<Device> = s
         .sources
         .iter()
         .filter(|d| page.show_monitors || !d.is_monitor)
         .cloned()
         .collect();
-    device_rows(ui, mixer, &inputs, "Inputs", accent);
-    stream_rows(ui, mixer, &s.sink_inputs, &s.sinks, "Playing");
-    stream_rows(ui, mixer, &s.source_outputs, &s.sources, "Recording");
-    section(ui, "Sound cards", Some(s.cards.len()));
+    device_rows(ui, mixer, &inputs, &t!("mixer.inputs"), accent);
+    stream_rows(ui, mixer, &s.sink_inputs, &s.sinks, &t!("mixer.playing"));
+    stream_rows(
+        ui,
+        mixer,
+        &s.source_outputs,
+        &s.sources,
+        &t!("mixer.recording"),
+    );
+    section(ui, &t!("mixer.cards"), Some(s.cards.len()));
     for sound_card in &s.cards {
         let card_ = sound_card;
         card(ui, crate::theme::current().surface, |ui| {
@@ -524,7 +534,7 @@ fn page_body(
                             let text = if p.available {
                                 p.description.clone()
                             } else {
-                                format!("{} (not available)", p.description)
+                                t!("mixer.not_available", description = p.description.as_str())
                             };
                             ui.add_enabled_ui(p.available || p.name == card.active_profile, |ui| {
                                 ui.selectable_value(&mut profile, p.name.clone(), text);
@@ -532,7 +542,7 @@ fn page_body(
                         }
                     })
                     .response
-                    .accessible_name(format!("Profile of {}", card.description));
+                    .accessible_name(t!("mixer.profile_of", card = card.description.as_str()));
                 if profile != card.active_profile {
                     mixer.act(Action::Profile {
                         card: card.name.clone(),

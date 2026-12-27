@@ -172,6 +172,7 @@ fn leftovers(dir: &Path) -> Vec<String> {
 
 #[test]
 fn happy_a_signed_release_replaces_the_program_and_keeps_the_old_one_until_the_new_starts() {
+    crate::english_for_tests();
     let dir = Scratch::new("update-happy");
     let github = FakeGitHub::default();
     let key = keypair();
@@ -232,6 +233,7 @@ fn restart_checks_the_file(done: &Installed) {
 
 #[test]
 fn sad_a_bad_signature_is_refused_before_the_program_is_fetched() {
+    crate::english_for_tests();
     let dir = Scratch::new("update-badsig");
     let github = FakeGitHub::default();
     let key = keypair();
@@ -257,6 +259,7 @@ fn sad_a_bad_signature_is_refused_before_the_program_is_fetched() {
 
 #[test]
 fn sad_a_signature_by_another_key_is_refused() {
+    crate::english_for_tests();
     let dir = Scratch::new("update-wrongkey");
     let github = FakeGitHub::default();
     let theirs = keypair();
@@ -276,6 +279,7 @@ fn sad_a_signature_by_another_key_is_refused() {
 
 #[test]
 fn sad_no_signature_or_one_of_another_size() {
+    crate::english_for_tests();
     let dir = Scratch::new("update-nosig");
     let github = FakeGitHub::default();
     let key = keypair();
@@ -304,6 +308,7 @@ fn sad_no_signature_or_one_of_another_size() {
 
 #[test]
 fn sad_a_downgrade_or_the_same_version_is_not_fetched() {
+    crate::english_for_tests();
     let dir = Scratch::new("update-downgrade");
     let github = FakeGitHub::default();
     let key = keypair();
@@ -328,6 +333,7 @@ fn sad_a_downgrade_or_the_same_version_is_not_fetched() {
 
 #[test]
 fn sad_hostile_names_never_become_files() {
+    crate::english_for_tests();
     let api = serde_json::json!({
         "tag_name": TAG,
         "assets": [
@@ -370,6 +376,7 @@ fn sad_hostile_names_never_become_files() {
 
 #[test]
 fn sad_an_oversized_download_is_cut_off_and_removed() {
+    crate::english_for_tests();
     let dir = Scratch::new("update-big");
     let github = FakeGitHub::default();
     let key = keypair();
@@ -427,6 +434,7 @@ fn sad_an_oversized_download_is_cut_off_and_removed() {
 
 #[test]
 fn sad_a_file_whose_sha256_is_not_the_signed_one() {
+    crate::english_for_tests();
     let dir = Scratch::new("update-sha");
     let github = FakeGitHub::default();
     let key = keypair();
@@ -464,6 +472,7 @@ fn sad_a_file_whose_sha256_is_not_the_signed_one() {
 
 #[test]
 fn sad_a_redirect_to_another_host_or_over_http_is_not_followed() {
+    crate::english_for_tests();
     let github = FakeGitHub::default();
     for to in [
         "https://evil.example/axross-amp",
@@ -502,6 +511,7 @@ fn sad_a_redirect_to_another_host_or_over_http_is_not_followed() {
 
 #[test]
 fn edge_allowed_urls() {
+    crate::english_for_tests();
     assert_eq!(
         allowed_url("https://api.github.com/repos").unwrap(),
         "api.github.com"
@@ -522,6 +532,7 @@ fn edge_allowed_urls() {
 
 #[test]
 fn edge_a_folder_that_cannot_be_written_keeps_the_program_and_says_where_the_file_is() {
+    crate::english_for_tests();
     let dir = Scratch::new("update-readonly");
     let github = FakeGitHub::default();
     let key = keypair();
@@ -548,6 +559,7 @@ fn install_err(got: &Downloaded) -> String {
 
 #[test]
 fn edge_how_the_program_runs_picks_the_file() {
+    crate::english_for_tests();
     let v = Version(1, 2, 3);
     let name = |i: &Install| asset_name(i, v);
     let bin = detect(
@@ -636,6 +648,7 @@ fn edge_how_the_program_runs_picks_the_file() {
 
 #[test]
 fn edge_versions() {
+    crate::english_for_tests();
     assert_eq!(Version::parse("v0.15.0"), Some(Version(0, 15, 0)));
     assert!(Version(0, 15, 10) > Version(0, 15, 9));
     for bad in [
@@ -654,6 +667,7 @@ fn edge_versions() {
 
 #[test]
 fn edge_the_start_check_is_off_unless_asked_for() {
+    crate::english_for_tests();
     assert!(!start_check_allowed(false, None));
     assert!(start_check_allowed(true, None));
     assert!(!start_check_allowed(true, Some("1")));
@@ -663,6 +677,7 @@ fn edge_the_start_check_is_off_unless_asked_for() {
 
 #[test]
 fn edge_cleanup_takes_a_file_only() {
+    crate::english_for_tests();
     let dir = Scratch::new("update-cleanup");
     let target = dir.join("axross-amp");
     fs::create_dir(previous_of(&target)).unwrap();
@@ -675,6 +690,7 @@ fn edge_cleanup_takes_a_file_only() {
 /// run before it replaced the old one).
 #[test]
 fn sad_a_new_program_that_does_not_start_here_is_not_put_in_place() {
+    crate::english_for_tests();
     let dir = Scratch::new("update-selftest");
     let github = FakeGitHub::default();
     let key = keypair();
@@ -714,6 +730,7 @@ fn sad_a_new_program_that_does_not_start_here_is_not_put_in_place() {
 #[cfg(unix)]
 #[test]
 fn the_self_test_runs_the_new_program() {
+    crate::english_for_tests();
     use std::os::unix::fs::PermissionsExt;
     let dir = Scratch::new("update-selftest-run");
     let script = |name: &str, body: &str| {
@@ -747,6 +764,7 @@ fn the_self_test_runs_the_new_program() {
 #[cfg(unix)]
 #[test]
 fn a_new_program_that_ends_at_its_start_is_rolled_back() {
+    crate::english_for_tests();
     use std::os::unix::fs::PermissionsExt;
     let dir = Scratch::new("update-rollback");
     let target = dir.join("axross-amp");
@@ -791,6 +809,7 @@ fn a_new_program_that_ends_at_its_start_is_rolled_back() {
 /// bus (review 13, M5: --new-instance took a name of its own for good).
 #[test]
 fn the_new_program_is_started_to_take_over_the_name() {
+    crate::english_for_tests();
     assert_eq!(RESTART_ARGS, ["--after-update"]);
 }
 
@@ -798,6 +817,7 @@ fn the_new_program_is_started_to_take_over_the_name() {
 /// L21: only a folder named "target" was known).
 #[test]
 fn edge_a_build_in_a_custom_target_dir_is_a_source_build() {
+    crate::english_for_tests();
     let dir = Scratch::new("update-custom-target");
     let profile = dir.join("my-build/debug");
     fs::create_dir_all(&profile).unwrap();
@@ -834,6 +854,7 @@ fn edge_a_build_in_a_custom_target_dir_is_a_source_build() {
 /// (review 13, L8).
 #[test]
 fn edge_a_download_left_behind_is_removed() {
+    crate::english_for_tests();
     let dir = Scratch::new("update-leftover");
     let old = dir.join(".axross-amp-update-123-abcdef");
     let fresh = dir.join(".axross-amp-update-456-012345");
@@ -865,6 +886,7 @@ fn edge_a_download_left_behind_is_removed() {
 /// hour after one that could not be made.
 #[test]
 fn the_checks_come_at_the_start_and_then_once_a_day() {
+    crate::english_for_tests();
     let h = |hours: u64| Some(Duration::from_secs(hours * 3600));
     assert!(check_due(None, false), "at the start");
     assert!(!check_due(h(1), false));
@@ -936,6 +958,7 @@ fn until_rest(u: &mut crate::update_ui::Updater, ctx: &egui::Context, mode: Upda
 /// or when asked).
 #[test]
 fn installed_by_itself_and_nothing_restarted() {
+    crate::english_for_tests();
     use crate::update_ui::Stage;
     let dir = Scratch::new("update-auto");
     let github = Arc::new(FakeGitHub::default());
@@ -969,6 +992,7 @@ fn installed_by_itself_and_nothing_restarted() {
 /// release's word.
 #[test]
 fn said_when_one_is_out_and_nothing_fetched() {
+    crate::english_for_tests();
     use crate::update_ui::Stage;
     let dir = Scratch::new("update-notify");
     let github = Arc::new(FakeGitHub::default());
@@ -1006,6 +1030,7 @@ fn said_when_one_is_out_and_nothing_fetched() {
 /// program stays; on a metered network nothing is asked.
 #[test]
 fn installed_by_itself_only_when_every_check_holds() {
+    crate::english_for_tests();
     let key = keypair();
     let ctx = egui::Context::default();
     // another key
@@ -1096,6 +1121,7 @@ fn installed_by_itself_only_when_every_check_holds() {
 /// it ran with nothing watching, and was put in place again the next day).
 #[test]
 fn the_first_start_of_a_program_put_in_place_is_watched() {
+    crate::english_for_tests();
     let dir = Scratch::new("update-first-start");
     let target = dir.join("axross-amp");
     let previous = previous_of(&target);
@@ -1134,6 +1160,7 @@ fn the_first_start_of_a_program_put_in_place_is_watched() {
 
 #[test]
 fn an_all_zero_key_verifies_nothing() {
+    crate::english_for_tests();
     // (signed by any key at all: never accepted against the zero key - the
     // placeholder verifies nothing, as in axross-files-matrix and buddy)
     let key = keypair();
@@ -1248,6 +1275,7 @@ fn unhex<const N: usize>(text: &str) -> [u8; N] {
 /// largest) - and no pinned key is one of them.
 #[test]
 fn the_weak_keys_are_known_and_none_is_pinned() {
+    crate::english_for_tests();
     for weak in [
         "0000000000000000000000000000000000000000000000000000000000000000",
         "0000000000000000000000000000000000000000000000000000000000000080",
@@ -1281,6 +1309,7 @@ fn the_weak_keys_are_known_and_none_is_pinned() {
 /// still taken.
 #[test]
 fn a_forged_signature_for_each_weak_key_is_refused() {
+    crate::english_for_tests();
     let real = keypair();
     let mut ring_takes = Vec::new();
     for (id, key, sums, sig) in WEAK_FORGERIES {
@@ -1323,6 +1352,7 @@ fn a_forged_signature_for_each_weak_key_is_refused() {
 /// only some of the bidi controls.
 #[test]
 fn the_release_text_has_no_invisible_characters_left() {
+    crate::english_for_tests();
     let text =
         "a\u{61c}b\u{2060}c\u{2028}d\u{e0041}e\u{202e}f\u{2067}g\u{feff}h\u{ad}i\u{3164}j\n\tk";
     assert_eq!(clean_text(text, 100), "abcdefghij\n\tk");
@@ -1335,6 +1365,7 @@ fn the_release_text_has_no_invisible_characters_left() {
 #[cfg(unix)]
 #[test]
 fn the_cache_folder_is_made_private_and_a_link_of_another_user_s_refused() {
+    crate::english_for_tests();
     use std::os::unix::fs::PermissionsExt;
     let dir = Scratch::new("update-private-cache");
     let github = FakeGitHub::default();
@@ -1366,6 +1397,7 @@ fn the_cache_folder_is_made_private_and_a_link_of_another_user_s_refused() {
 
 #[test]
 fn a_packaged_program_is_never_updated() {
+    crate::english_for_tests();
     let dir = Scratch::new("update-packaged");
     let mut install = linux(&dir);
     assert!(install.can_update());
@@ -1379,6 +1411,7 @@ fn a_packaged_program_is_never_updated() {
 /// marker file makes it so.
 #[test]
 fn the_updater_feature_decides_unless_the_marker_is_there() {
+    crate::english_for_tests();
     if !cfg!(feature = "updater") {
         assert!(packaged());
         assert_eq!(Install::current().kind, Kind::Packaged);

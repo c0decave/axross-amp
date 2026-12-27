@@ -230,17 +230,11 @@ impl Updater {
     /// background by itself is no question (it comes again at the next
     /// start; putting it in place is one rename on Linux and macOS, two on
     /// Windows - the old one aside first, a moment's work).
-    pub fn quit_cuts_off(&self) -> Option<&'static str> {
+    pub fn quit_cuts_off(&self) -> Option<String> {
         match self.stage {
             _ if self.handed_over => None,
-            Stage::Downloading(_) if !self.quiet => Some(
-                "An update is being downloaded and put in place. Quitting now stops it: \
-                 the program stays as it is, and the update can be downloaded again.",
-            ),
-            Stage::Restarting(_) => Some(
-                "The new version is starting. Quitting now stops watching its start: \
-                 should it fail, the old program is not put back by itself.",
-            ),
+            Stage::Downloading(_) if !self.quiet => Some(t!("update.quit_download")),
+            Stage::Restarting(_) => Some(t!("update.quit_restarting")),
             _ => None,
         }
     }
@@ -363,13 +357,16 @@ impl Updater {
                 std::time::Duration::from_secs(10),
             )
             .map_err(|why| match update::roll_back(&installed) {
-                Ok(()) => format!(
-                    "{why}; the old program was put back - this is axross-amp {}",
-                    Version::current()
+                Ok(()) => t!(
+                    "update.restart_back",
+                    why = why.as_str(),
+                    version = Version::current().to_string()
                 ),
-                Err(e) => format!(
-                    "{why}; the old program could not be put back ({e}): it is {}",
-                    installed.previous.display()
+                Err(e) => t!(
+                    "update.restart_not_back",
+                    why = why.as_str(),
+                    error = e.to_string(),
+                    path = installed.previous.display().to_string()
                 ),
             });
             let _ = tx.send(Done::Restarted(result));
@@ -406,21 +403,19 @@ impl Updater {
                 if quiet {
                     let v = release.version;
                     self.notice = Some(if refused {
-                        format!(
-                            "axross-amp {v} did not start here before: it is not put in \
-                             place by itself again (Options › Check for updates…)"
-                        )
+                        t!("update.notice_refused", version = v.to_string())
                     } else if let Some(why) = self
                         .not_by_itself
                         .as_ref()
                         .filter(|_| self.mode == UpdateMode::Install)
                     {
-                        format!(
-                            "axross-amp {v} is out; it cannot be put in place by itself: \
-                             {why} (Options › Check for updates…)"
+                        t!(
+                            "update.notice_cannot",
+                            version = v.to_string(),
+                            why = why.as_str()
                         )
                     } else {
-                        format!("axross-amp {v} is out: Options › Check for updates…")
+                        t!("update.notice_out", version = v.to_string())
                     });
                 }
                 Stage::Available(release)
@@ -436,17 +431,16 @@ impl Updater {
                 // (the old program now is this one: kept until the new runs)
                 self.cleaned = true;
                 if quiet {
-                    self.notice = Some(format!(
-                        "axross-amp {} is installed: it runs from the next start \
-                         (Options › Check for updates… restarts it now)",
-                        installed.version
+                    self.notice = Some(t!(
+                        "update.notice_installed",
+                        version = installed.version.to_string()
                     ));
                 }
                 Stage::Ready(installed)
             }
             Done::Downloaded(Err(e)) if quiet => {
                 crate::say!("axross-amp: the update was not installed: {e}");
-                self.notice = Some(format!("The update was not installed: {e}"));
+                self.notice = Some(t!("update.notice_not_installed", why = e.as_str()));
                 Stage::Failed(e)
             }
             Done::Restarted(Ok(())) => {
@@ -457,10 +451,10 @@ impl Updater {
             Done::Restarted(Err(e)) => Stage::Failed(e),
             Done::Downloaded(Ok(Err((path, version)))) => {
                 if quiet {
-                    self.notice = Some(format!(
-                        "axross-amp {version} is checked and kept as {}: this program's \
-                         folder cannot be written - put it in place by hand",
-                        path.display()
+                    self.notice = Some(t!(
+                        "update.notice_kept",
+                        version = version.to_string(),
+                        path = path.display().to_string()
                     ));
                 }
                 Stage::Saved(path, version)
@@ -471,7 +465,7 @@ impl Updater {
 
     /// The menu's entries; true when the setting changed.
     pub fn menu(&mut self, ui: &mut Ui, mode: &mut UpdateMode) -> bool {
-        if ui.button("Check for updates…").clicked() {
+        if ui.button(t!("update.menu_check")).clicked() {
             self.open = true;
             if !self.busy() && self.install.can_update() {
                 self.check(ui.ctx());
@@ -547,16 +541,19 @@ impl Updater {
         }
         let mut open = true;
         let mut changed = false;
-        egui::Window::new("Updates")
+        egui::Window::new(t!("update.window"))
             .collapsible(false)
             .resizable(false)
             .open(&mut open)
             .show(ctx, |ui| {
                 ui.set_max_width(420.0);
-                ui.label(format!("This is axross-amp {}.", Version::current()));
+                ui.label(t!(
+                    "update.this_is",
+                    version = Version::current().to_string()
+                ));
                 if let Some(why) = self.install.why_not() {
-                    ui.label(format!("Not updated here: {why}."));
-                    ui.hyperlink_to("The releases on GitHub", update::RELEASES_PAGE);
+                    ui.label(t!("update.not_here", why = why.as_str()));
+                    ui.hyperlink_to(t!("update.releases_link"), update::RELEASES_PAGE);
                     return;
                 }
                 ui.add_space(6.0);
@@ -584,38 +581,37 @@ impl Updater {
             Stage::Idle | Stage::Failed(_) | Stage::UpToDate(_) => {
                 match &self.stage {
                     Stage::UpToDate(v) => {
-                        ui.label(format!("The latest release is {v}: nothing to update."));
+                        ui.label(t!("update.latest", version = v.to_string()));
                     }
                     Stage::Failed(e) => {
-                        ui.label(RichText::new(format!("The update failed: {e}")).strong());
-                        ui.label("The program is as it was.");
+                        ui.label(RichText::new(t!("update.failed", why = e.as_str())).strong());
+                        ui.label(t!("update.as_it_was"));
                     }
                     _ => {}
                 }
-                if ui.button("Check now").clicked() {
+                if ui.button(t!("update.check_now")).clicked() {
                     self.check(ui.ctx());
                 }
             }
             Stage::Checking => {
-                ui.label("Asking GitHub for the latest release…");
+                ui.label(t!("update.asking"));
             }
             Stage::Available(release) => {
-                ui.label(RichText::new(format!("axross-amp {} is out.", release.version)).strong());
+                ui.label(
+                    RichText::new(t!("update.is_out", version = release.version.to_string()))
+                        .strong(),
+                );
                 if !release.notes.is_empty() {
                     egui::ScrollArea::vertical()
                         .max_height(160.0)
                         .show(ui, |ui| ui.label(&release.notes));
                 }
-                ui.label(
-                    "Download and install fetches it, checks its signature and checksum and \
-                     puts it in place of this program; it takes effect when the player starts \
-                     again.",
-                );
+                ui.label(t!("update.explain"));
                 ui.horizontal(|ui| {
-                    if ui.button("Download and install").clicked() {
+                    if ui.button(t!("update.download")).clicked() {
                         self.download(ui.ctx(), release.clone());
                     }
-                    ui.hyperlink_to("The release on GitHub", release.page());
+                    ui.hyperlink_to(t!("update.release_link"), release.page());
                 });
             }
             Stage::Downloading(version) => {
@@ -623,48 +619,51 @@ impl Updater {
                     self.done.load(Ordering::Relaxed),
                     self.total.load(Ordering::Relaxed),
                 );
-                ui.label(format!("Downloading axross-amp {version}…"));
+                ui.label(t!("update.downloading", version = version.to_string()));
                 let part = if total > 0 {
                     done as f32 / total as f32
                 } else {
                     0.0
                 };
-                ui.add(egui::ProgressBar::new(part).text(format!(
-                    "{} of {} MB",
-                    done >> 20,
-                    total >> 20
+                ui.add(egui::ProgressBar::new(part).text(t!(
+                    "update.progress",
+                    done = done >> 20,
+                    total = total >> 20
                 )));
-                if ui.button("Cancel").clicked() {
+                if ui.button(t!("update.cancel")).clicked() {
                     self.cancel.store(true, Ordering::Relaxed);
                 }
             }
             Stage::Ready(installed) => {
-                ui.label(format!(
-                    "axross-amp {} is in place; it runs from the next start on.",
-                    installed.version
+                ui.label(t!(
+                    "update.in_place",
+                    version = installed.version.to_string()
                 ));
-                ui.label(format!(
-                    "Should it not start, the old program is kept as {} for its first \
-                     minute: put it back in place of {}.",
-                    installed
+                ui.label(t!(
+                    "update.old_kept",
+                    previous = installed
                         .previous
                         .file_name()
                         .unwrap_or_default()
-                        .to_string_lossy(),
-                    installed.path.display()
+                        .to_string_lossy()
+                        .to_string(),
+                    path = installed.path.display().to_string()
                 ));
-                if ui.button("Restart now").clicked() {
+                if ui.button(t!("update.restart")).clicked() {
                     self.restart(ui.ctx(), installed.clone());
                 }
             }
             Stage::Restarting(installed) => {
-                ui.label(format!("Starting axross-amp {}…", installed.version));
+                ui.label(t!(
+                    "update.starting",
+                    version = installed.version.to_string()
+                ));
             }
             Stage::Saved(path, version) => {
-                ui.label(format!(
-                    "axross-amp {version} is checked, but this program's folder cannot be \
-                     written. The new program is {}: put it in place of this one.",
-                    path.display()
+                ui.label(t!(
+                    "update.saved",
+                    version = version.to_string(),
+                    path = path.display().to_string()
                 ));
             }
         }
@@ -675,17 +674,14 @@ impl Updater {
 /// themselves (once a day, and at the start).
 fn mode_choice(ui: &mut Ui, mode: &mut UpdateMode) -> bool {
     let mut changed = false;
-    ui.label("Updates (at the start, then once a day):");
+    ui.label(t!("update.mode_title"));
     for m in UpdateMode::ALL {
         if ui
-            .radio(*mode == m, m.label())
+            .radio(*mode == m, m.text())
             .on_hover_text(match m {
-                UpdateMode::Off => "No request to GitHub unless asked",
-                UpdateMode::Notify => "One request to GitHub a day: a word when one is out",
-                UpdateMode::Install => {
-                    "Fetched, its signature and checksum checked, run once and put in \
-                     place; it runs from the next start - nothing is restarted"
-                }
+                UpdateMode::Off => t!("update.mode_off_hint"),
+                UpdateMode::Notify => t!("update.mode_notify_hint"),
+                UpdateMode::Install => t!("update.mode_install_hint"),
             })
             .clicked()
             && *mode != m

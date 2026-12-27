@@ -383,28 +383,25 @@ impl Install {
                 let _ = fs::remove_file(&probe);
                 None
             }
-            Err(e) => Some(format!("{} cannot be written ({e})", folder.display())),
+            Err(e) => Some(t!(
+                "update.unwritable",
+                folder = folder.display().to_string(),
+                error = e.to_string()
+            )),
         }
     }
 
     /// Why this program is not updated here (None: it is).
     pub fn why_not(&self) -> Option<String> {
         match self.kind {
-            Kind::Cargo => {
-                Some("installed with cargo: update with \"cargo install axross-amp\"".into())
-            }
-            Kind::Source => {
-                Some("a build from the source tree: update the checkout and build again".into())
-            }
-            Kind::Unsupported => Some(format!(
-                "the releases have no program for {} on {}",
-                self.os, self.arch
+            Kind::Cargo => Some(t!("update.why_cargo")),
+            Kind::Source => Some(t!("update.why_source")),
+            Kind::Unsupported => Some(t!(
+                "update.why_unsupported",
+                os = self.os.to_string(),
+                arch = self.arch.to_string()
             )),
-            Kind::Packaged => Some(
-                "installed by a package (built without the updater): \
-                 update it with the package manager"
-                    .into(),
-            ),
+            Kind::Packaged => Some(t!("update.why_packaged")),
             _ => None,
         }
     }
@@ -1539,6 +1536,15 @@ impl UpdateMode {
 
     pub fn from_key(key: &str) -> Option<UpdateMode> {
         UpdateMode::ALL.into_iter().find(|m| m.key() == key)
+    }
+
+    /// The entry's words in the language in use.
+    pub fn text(self) -> String {
+        match self {
+            UpdateMode::Off => t!("update.mode_off"),
+            UpdateMode::Notify => t!("update.mode_notify"),
+            UpdateMode::Install => t!("update.mode_install"),
+        }
     }
 
     pub fn label(self) -> &'static str {

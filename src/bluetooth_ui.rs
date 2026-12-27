@@ -108,13 +108,7 @@ fn wait_for_output(
                     break Ok(hit.clone());
                 }
                 if Instant::now() >= end {
-                    break Err(format!(
-                        "No audio output for it appeared within {} s. The device is connected, \
-                         but the sound server made no output for it - its Bluetooth support \
-                         (PipeWire's or PulseAudio's) may be missing, or the device offers no \
-                         audio profile.",
-                        OUTPUT_WAIT.as_secs()
-                    ));
+                    break Err(t!("bluetooth.say.no_output", secs = OUTPUT_WAIT.as_secs()));
                 }
                 std::thread::sleep(Duration::from_millis(400));
             };
@@ -125,12 +119,27 @@ fn wait_for_output(
         });
 }
 
+/// What a device is busy with, in words ("Pairing…").
+fn op_busy(op: Op) -> String {
+    match op {
+        Op::Power => t!("bluetooth.op.power"),
+        Op::Scan => t!("bluetooth.op.scan"),
+        Op::StopScan => t!("bluetooth.op.stop_scan"),
+        Op::Pair => t!("bluetooth.op.pair"),
+        Op::CancelPairing => t!("bluetooth.op.cancel_pairing"),
+        Op::Trust => t!("bluetooth.op.trust"),
+        Op::Connect => t!("bluetooth.op.connect"),
+        Op::Disconnect => t!("bluetooth.op.disconnect"),
+        Op::Remove => t!("bluetooth.op.remove"),
+    }
+}
+
 fn state_words(d: &Device) -> String {
-    let words: Vec<&str> = [
-        ("Connected", d.connected),
-        ("Paired", d.paired),
-        ("Trusted", d.trusted),
-        ("Blocked", d.blocked),
+    let words: Vec<String> = [
+        (t!("bluetooth.state.connected"), d.connected),
+        (t!("bluetooth.state.paired"), d.paired),
+        (t!("bluetooth.state.trusted"), d.trusted),
+        (t!("bluetooth.state.blocked"), d.blocked),
     ]
     .into_iter()
     .filter_map(|(w, on)| on.then_some(w))
@@ -143,51 +152,66 @@ fn question(q: &AgentRequest) -> String {
     let passkey = q.passkey.map(|p| format!("{p:06}")).unwrap_or_default();
     match q.kind {
         AgentKind::Confirm => {
-            format!("Does {name} show the passkey {passkey}? Confirm only if it does.")
+            t!(
+                "bluetooth.q.confirm",
+                name = name.as_str(),
+                passkey = passkey.as_str()
+            )
         }
-        AgentKind::Pin => format!(
-            "Enter the PIN for {name} - the one it shows, or the one in its manual \
-             (often 0000 or 1234):"
-        ),
-        AgentKind::Passkey => format!("Enter the 6-digit passkey {name} shows:"),
+        AgentKind::Pin => t!("bluetooth.q.pin", name = name.as_str()),
+        AgentKind::Passkey => t!("bluetooth.q.passkey", name = name.as_str()),
         AgentKind::DisplayPasskey => match q.entered {
-            Some(n) if n > 0 => {
-                format!("Type {passkey} on {name} and press Enter there ({n} of 6 typed).")
-            }
-            _ => format!("Type {passkey} on {name} and press Enter there."),
+            Some(n) if n > 0 => t!(
+                "bluetooth.q.display_passkey_typed",
+                passkey = passkey.as_str(),
+                name = name.as_str(),
+                n = n
+            ),
+            _ => t!(
+                "bluetooth.q.display_passkey",
+                passkey = passkey.as_str(),
+                name = name.as_str()
+            ),
         },
-        AgentKind::DisplayPin => format!("Enter the PIN {} on {name}.", q.pin),
-        AgentKind::Authorize => format!("Allow pairing with {name}?"),
-        AgentKind::AuthorizeService => format!("Allow {name} to use the service {}?", q.uuid),
+        AgentKind::DisplayPin => t!(
+            "bluetooth.q.display_pin",
+            pin = q.pin.as_str(),
+            name = name.as_str()
+        ),
+        AgentKind::Authorize => t!("bluetooth.q.authorize", name = name.as_str()),
+        AgentKind::AuthorizeService => {
+            t!(
+                "bluetooth.q.authorize_service",
+                name = name.as_str(),
+                uuid = q.uuid.as_str()
+            )
+        }
     }
 }
 
 fn told(op: Op, name: &str, error: &str, timed_out: bool) -> Option<String> {
     if error.is_empty() {
         return match op {
-            Op::Pair => Some(format!("Paired with {name}.")),
-            Op::Connect => Some(format!("Connected to {name}.")),
-            Op::Disconnect => Some(format!("Disconnected from {name}.")),
-            Op::Remove => Some(format!("Forgot {name}.")),
-            Op::StopScan if timed_out => Some(
-                "The scan stopped after 2 minutes (it keeps the radio busy); Scan looks again."
-                    .into(),
-            ),
+            Op::Pair => Some(t!("bluetooth.told.paired", name = name)),
+            Op::Connect => Some(t!("bluetooth.told.connected", name = name)),
+            Op::Disconnect => Some(t!("bluetooth.told.disconnected", name = name)),
+            Op::Remove => Some(t!("bluetooth.told.forgot", name = name)),
+            Op::StopScan if timed_out => Some(t!("bluetooth.told.scan_stopped")),
             _ => None,
         };
     }
     let what = match op {
-        Op::Power => "Could not switch the adapter on or off".to_owned(),
-        Op::Scan => "Could not start the scan".to_owned(),
-        Op::StopScan => "Could not stop the scan".to_owned(),
-        Op::Pair => format!("Could not pair with {name}"),
-        Op::CancelPairing => format!("Could not cancel the pairing with {name}"),
-        Op::Trust => format!("Could not change the trust of {name}"),
-        Op::Connect => format!("Could not connect to {name}"),
-        Op::Disconnect => format!("Could not disconnect {name}"),
-        Op::Remove => format!("Could not forget {name}"),
+        Op::Power => t!("bluetooth.fail.power"),
+        Op::Scan => t!("bluetooth.fail.scan"),
+        Op::StopScan => t!("bluetooth.fail.stop_scan"),
+        Op::Pair => t!("bluetooth.fail.pair", name = name),
+        Op::CancelPairing => t!("bluetooth.fail.cancel_pairing", name = name),
+        Op::Trust => t!("bluetooth.fail.trust", name = name),
+        Op::Connect => t!("bluetooth.fail.connect", name = name),
+        Op::Disconnect => t!("bluetooth.fail.disconnect", name = name),
+        Op::Remove => t!("bluetooth.fail.remove", name = name),
     };
-    Some(format!("{what}: {error}"))
+    Some(t!("bluetooth.fail.line", what = what, error = error))
 }
 
 impl BluetoothPage {
@@ -275,14 +299,14 @@ impl BluetoothPage {
         match wait.stage {
             Stage::Connecting { after } => {
                 let Some(device) = device else {
-                    let text = format!("{} is no longer known to BlueZ.", wait.name);
+                    let text = t!("bluetooth.say.unknown_device", name = wait.name.as_str());
                     self.output = None;
                     self.say(text, true);
                     return None;
                 };
                 if device.connected {
                     wait.stage = Stage::Waiting;
-                    let text = format!("Waiting for the audio output of {}…", wait.name);
+                    let text = t!("bluetooth.say.waiting_output", name = wait.name.as_str());
                     wait_for_output(
                         device.address.clone(),
                         vec![device.alias.clone(), device.name.clone()],
@@ -308,13 +332,24 @@ impl BluetoothPage {
                 match result {
                     Ok((id, output)) => {
                         self.say(
-                            format!("{name} is now this player's output ({output})."),
+                            t!(
+                                "bluetooth.say.now_output",
+                                name = name.as_str(),
+                                output = output.as_str()
+                            ),
                             false,
                         );
                         Some(PlayerChange::Output(id))
                     }
                     Err(why) => {
-                        self.say(format!("{name}: {why}"), true);
+                        self.say(
+                            t!(
+                                "bluetooth.say.name_why",
+                                name = name.as_str(),
+                                why = why.as_str()
+                            ),
+                            true,
+                        );
                         None
                     }
                 }
@@ -331,7 +366,10 @@ impl BluetoothPage {
             found: Arc::new(Mutex::new(None)),
         });
         if !device.connected {
-            self.say(format!("Connecting to {}…", device.display_name()), false);
+            self.say(
+                t!("bluetooth.say.connecting", name = device.display_name()),
+                false,
+            );
             client.act(Action::Connect {
                 device: device.path.clone(),
             });
@@ -440,7 +478,7 @@ fn body_in(ui: &mut Ui, page: &mut BluetoothPage, client: &Bluetooth, view: &Blu
         // no D-Bus, or BlueZ that would not tell: nothing changes by itself
         // (BlueZ starting, an adapter plugged in are noticed without this)
         if matches!(view.status, Status::Unavailable(_) | Status::Error(_))
-            && ui.button("Try again").clicked()
+            && ui.button(t!("bluetooth.try_again")).clicked()
         {
             page.retry = true;
         }
@@ -471,7 +509,7 @@ fn body_in(ui: &mut Ui, page: &mut BluetoothPage, client: &Bluetooth, view: &Blu
                     }
                 })
                 .response
-                .accessible_name("Adapter");
+                .accessible_name(t!("bluetooth.adapter"));
             if chosen != adapter.path {
                 page.adapter = Some(chosen);
             }
@@ -483,7 +521,7 @@ fn body_in(ui: &mut Ui, page: &mut BluetoothPage, client: &Bluetooth, view: &Blu
         if ui
             .add_enabled(
                 adapter_busy.is_none(),
-                egui::Checkbox::new(&mut powered, "Powered"),
+                egui::Checkbox::new(&mut powered, t!("bluetooth.powered")),
             )
             .changed()
         {
@@ -494,9 +532,9 @@ fn body_in(ui: &mut Ui, page: &mut BluetoothPage, client: &Bluetooth, view: &Blu
         }
         let transport = page.transport.get_or_insert(Transport::Auto);
         let label = |t: Transport| match t {
-            Transport::Auto => "Classic + BLE",
-            Transport::BrEdr => "Classic only",
-            Transport::Le => "BLE only",
+            Transport::Auto => t!("bluetooth.transport_auto"),
+            Transport::BrEdr => t!("bluetooth.transport_classic"),
+            Transport::Le => t!("bluetooth.transport_ble"),
         };
         ComboBox::from_id_salt("bt-transport")
             .selected_text(label(*transport))
@@ -506,13 +544,14 @@ fn body_in(ui: &mut Ui, page: &mut BluetoothPage, client: &Bluetooth, view: &Blu
                 }
             })
             .response
-            .accessible_name("What a scan looks for")
-            .on_hover_text(
-                "Classic (BR/EDR): speakers, headphones, phones. BLE: earbuds, watches, \
-                 sensors, trackers.",
-            );
+            .accessible_name(t!("bluetooth.transport_name"))
+            .on_hover_text(t!("bluetooth.transport_hint"));
         let transport = *transport;
-        let scan_text = if scanning { "Stop scan" } else { "Scan" };
+        let scan_text = if scanning {
+            t!("bluetooth.stop_scan")
+        } else {
+            t!("bluetooth.scan")
+        };
         if ui
             .add_enabled(
                 adapter.powered && adapter_busy.is_none(),
@@ -536,29 +575,23 @@ fn body_in(ui: &mut Ui, page: &mut BluetoothPage, client: &Bluetooth, view: &Blu
         }
     });
     if !adapter.powered {
-        ui.label(
-            RichText::new("The adapter is off: switch it on to scan and connect.")
-                .color(crate::theme::current().muted),
-        );
+        ui.label(RichText::new(t!("bluetooth.adapter_off")).color(crate::theme::current().muted));
     } else if adapter.discovering && !scanning {
-        ui.label(
-            RichText::new("Another program is scanning; Scan starts this player's own scan.")
-                .color(crate::theme::current().muted),
-        );
+        ui.label(RichText::new(t!("bluetooth.other_scan")).color(crate::theme::current().muted));
     }
     ui.add_space(4.0);
     // -- the filter
     ui.horizontal_wrapped(|ui| {
         ui.add(
             egui::TextEdit::singleline(&mut page.filter)
-                .hint_text("Filter by name, address or type")
+                .hint_text(t!("bluetooth.filter_hint"))
                 .desired_width(200.0),
         )
-        .accessible_name("Filter devices");
-        ui.checkbox(&mut page.named_only, "Named only")
-            .on_hover_text("Hide devices that did not tell their name (many BLE beacons).");
-        ui.checkbox(&mut page.audio_only, "Audio only")
-            .on_hover_text("Only speakers, headphones and headsets.");
+        .accessible_name(t!("bluetooth.filter_name"));
+        ui.checkbox(&mut page.named_only, t!("bluetooth.named_only"))
+            .on_hover_text(t!("bluetooth.named_only_hint"));
+        ui.checkbox(&mut page.audio_only, t!("bluetooth.audio_only"))
+            .on_hover_text(t!("bluetooth.audio_only_hint"));
     });
     let needle = page.filter.trim().to_lowercase();
     let devices: Vec<&Device> = view
@@ -569,9 +602,14 @@ fn body_in(ui: &mut Ui, page: &mut BluetoothPage, client: &Bluetooth, view: &Blu
         .filter(|d| !page.audio_only || d.is_audio_output())
         .filter(|d| {
             needle.is_empty()
-                || [d.display_name(), d.address.clone(), d.kind().to_owned()]
-                    .iter()
-                    .any(|s| s.to_lowercase().contains(&needle))
+                || [
+                    d.display_name(),
+                    d.address.clone(),
+                    d.kind().to_owned(),
+                    crate::bluetooth::kind_label(d.kind()),
+                ]
+                .iter()
+                .any(|s| s.to_lowercase().contains(&needle))
         })
         .collect();
     let mine = view
@@ -581,11 +619,9 @@ fn body_in(ui: &mut Ui, page: &mut BluetoothPage, client: &Bluetooth, view: &Blu
         .count();
     ui.label(
         RichText::new(if devices.len() < mine {
-            format!("{} of {mine} devices", devices.len())
-        } else if mine == 1 {
-            "1 device".to_owned()
+            t!("bluetooth.count_of", shown = devices.len(), total = mine)
         } else {
-            format!("{mine} devices")
+            t!("bluetooth.count", count = mine)
         })
         .color(crate::theme::current().muted)
         .small(),
@@ -596,21 +632,21 @@ fn body_in(ui: &mut Ui, page: &mut BluetoothPage, client: &Bluetooth, view: &Blu
             ui.set_min_height(80.0);
             ui.label(
                 RichText::new(if adapter.powered {
-                    "No devices - Scan looks for ones nearby (put a new one into pairing mode first)."
+                    t!("bluetooth.none_scan")
                 } else {
-                    "No devices."
+                    t!("bluetooth.none")
                 })
                 .color(crate::theme::current().muted),
             );
         });
     }
-    let groups: [(&str, Vec<&Device>); 3] = [
+    let groups: [(String, Vec<&Device>); 3] = [
         (
-            "Connected",
+            t!("bluetooth.group_connected"),
             devices.iter().copied().filter(|d| d.connected).collect(),
         ),
         (
-            "Paired",
+            t!("bluetooth.group_paired"),
             devices
                 .iter()
                 .copied()
@@ -618,7 +654,7 @@ fn body_in(ui: &mut Ui, page: &mut BluetoothPage, client: &Bluetooth, view: &Blu
                 .collect(),
         ),
         (
-            "Nearby",
+            t!("bluetooth.group_nearby"),
             devices
                 .iter()
                 .copied()
@@ -667,9 +703,9 @@ fn device_row(
     powered: bool,
 ) {
     let selected = page.selected.as_deref() == Some(d.path.as_str());
-    let mut detail = vec![d.kind().to_owned(), d.address.clone()];
+    let mut detail = vec![crate::bluetooth::kind_label(d.kind()), d.address.clone()];
     if let Some(b) = d.battery {
-        detail.push(format!("battery {b} %"));
+        detail.push(t!("bluetooth.battery", percent = b));
     }
     if let Some(r) = d.rssi {
         detail.push(format!("{r} dBm"));
@@ -679,7 +715,7 @@ fn device_row(
         detail.push(state);
     }
     if let Some(op) = view.busy.get(&d.path) {
-        detail.push(format!("{}…", op.as_str()));
+        detail.push(op_busy(*op));
     }
     if let Some(status) = keep_status(view, d) {
         detail.push(status.text(Instant::now()));
@@ -715,8 +751,8 @@ fn device_row(
     // device is busy or the adapter is off)
     let double_click = double_click(d, powered, view.busy.contains_key(&d.path));
     let response = match double_click {
-        Some(DoubleClick::Connect) => response.on_hover_text("Double-click to connect."),
-        Some(DoubleClick::Pair) => response.on_hover_text("Double-click to pair."),
+        Some(DoubleClick::Connect) => response.on_hover_text(t!("bluetooth.double_connect")),
+        Some(DoubleClick::Pair) => response.on_hover_text(t!("bluetooth.double_pair")),
         None => response,
     };
     if ui.is_rect_visible(rect) {
@@ -756,14 +792,17 @@ fn device_row(
         page.selected = Some(d.path.clone());
         match what {
             DoubleClick::Connect => {
-                page.say(format!("Connecting to {}…", d.display_name()), false);
+                page.say(
+                    t!("bluetooth.say.connecting", name = d.display_name()),
+                    false,
+                );
                 client.keep_user_connect(&d.address);
                 client.act(Action::Connect {
                     device: d.path.clone(),
                 });
             }
             DoubleClick::Pair => {
-                page.say(format!("Pairing with {}…", d.display_name()), false);
+                page.say(t!("bluetooth.say.pairing", name = d.display_name()), false);
                 client.act(Action::Pair {
                     device: d.path.clone(),
                 });
@@ -806,23 +845,27 @@ fn actions(
     ui.add_space(4.0);
     ui.horizontal_wrapped(|ui| {
         if busy == Some(Op::Pair) {
-            if ui.button("Cancel pairing").clicked() {
+            if ui.button(t!("bluetooth.cancel_pairing")).clicked() {
                 client.act(Action::CancelPairing {
                     device: d.path.clone(),
                 });
             }
         } else if ui
-            .add_enabled(free && !d.paired, egui::Button::new("Pair"))
+            .add_enabled(free && !d.paired, egui::Button::new(t!("bluetooth.pair")))
             .clicked()
         {
             client.act(Action::Pair {
                 device: d.path.clone(),
             });
         }
-        let trust = if d.trusted { "Untrust" } else { "Trust" };
+        let trust = if d.trusted {
+            t!("bluetooth.untrust")
+        } else {
+            t!("bluetooth.trust")
+        };
         if ui
             .add_enabled(busy.is_none(), egui::Button::new(trust))
-            .on_hover_text("A trusted device may connect by itself.")
+            .on_hover_text(t!("bluetooth.trust_hint"))
             .clicked()
         {
             client.act(Action::Trust {
@@ -831,7 +874,10 @@ fn actions(
             });
         }
         if ui
-            .add_enabled(free && !d.connected, egui::Button::new("Connect"))
+            .add_enabled(
+                free && !d.connected,
+                egui::Button::new(t!("bluetooth.connect")),
+            )
             .clicked()
         {
             client.keep_user_connect(&d.address);
@@ -842,12 +888,12 @@ fn actions(
         if ui
             .add_enabled(
                 busy.is_none() && d.connected,
-                egui::Button::new("Disconnect"),
+                egui::Button::new(t!("bluetooth.disconnect")),
             )
             .on_hover_text(if page.is_kept(&d.address) {
-                "Disconnect it: Keep connected pauses until it is connected again."
+                t!("bluetooth.disconnect_kept")
             } else {
-                "Disconnect it."
+                t!("bluetooth.disconnect_hint")
             })
             .clicked()
         {
@@ -859,8 +905,8 @@ fn actions(
             });
         }
         if ui
-            .add_enabled(busy.is_none(), egui::Button::new("Forget…"))
-            .on_hover_text("Remove the device: it has to be paired again to be used.")
+            .add_enabled(busy.is_none(), egui::Button::new(t!("bluetooth.forget")))
+            .on_hover_text(t!("bluetooth.forget_hint"))
             .clicked()
         {
             page.confirm_forget = Some(d.path.clone());
@@ -869,13 +915,10 @@ fn actions(
             && ui
                 .add_enabled(
                     (free || (d.connected && busy.is_none())) && !waiting,
-                    egui::Button::new("🔊 Use as audio output"),
+                    egui::Button::new(format!("🔊 {}", t!("bluetooth.use_output"))),
                 )
-                .on_hover_text(
-                    "Connect it if needed and make it this player's output once the sound \
-                     server has made one for it.",
-                )
-                .accessible_name("Use as audio output")
+                .on_hover_text(t!("bluetooth.use_output_hint"))
+                .accessible_name(t!("bluetooth.use_output"))
                 .clicked()
         {
             page.use_as_output(client, d, view);
@@ -893,15 +936,8 @@ fn actions(
         let room = on || page.kept.len() < crate::state::MAX_KEPT_DEVICES;
         ui.horizontal_wrapped(|ui| {
             if ui
-                .add_enabled(room, egui::Checkbox::new(&mut on, "Keep connected"))
-                .on_hover_text(
-                    "Stay connected: connected when the player starts and when it plays, \
-                     connected again after a drop (waiting longer between tries, up to a \
-                     minute), and, while it is connected, the player's output kept open \
-                     with silence so the device and the sound server do not go idle. \
-                     Disconnect here, the adapter off or the device removed pause it. \
-                     It costs the device's battery.",
-                )
+                .add_enabled(room, egui::Checkbox::new(&mut on, t!("bluetooth.keep")))
+                .on_hover_text(t!("bluetooth.keep_hint"))
                 .changed()
             {
                 page.set_kept(client, d, on);
@@ -970,16 +1006,20 @@ fn dialogs(ui: &mut Ui, page: &mut BluetoothPage, client: &Bluetooth, view: &Blu
         }
         let modal = Modal::new(Id::unique(("bt-agent", q.token))).show(ui.ctx(), |ui| {
             ui.set_max_width(380.0);
-            ui.label(RichText::new("Bluetooth pairing").strong().size(15.0));
+            ui.label(
+                RichText::new(t!("bluetooth.pairing_title"))
+                    .strong()
+                    .size(15.0),
+            );
             ui.add_space(6.0);
             ui.label(question(&q));
             let typing = matches!(q.kind, AgentKind::Pin | AgentKind::Passkey);
             let mut enter = false;
             if typing {
                 let (limit, what) = if q.kind == AgentKind::Pin {
-                    (16, "PIN")
+                    (16, t!("bluetooth.pin_name"))
                 } else {
-                    (6, "Passkey")
+                    (6, t!("bluetooth.passkey_name"))
                 };
                 let edit = ui
                     .add(
@@ -999,10 +1039,10 @@ fn dialogs(ui: &mut Ui, page: &mut BluetoothPage, client: &Bluetooth, view: &Blu
             ui.horizontal(|ui| {
                 if q.needs_answer() {
                     let accept = match q.kind {
-                        AgentKind::Confirm => "Confirm",
-                        AgentKind::Pin => "Send PIN",
-                        AgentKind::Passkey => "Send passkey",
-                        _ => "Allow",
+                        AgentKind::Confirm => t!("bluetooth.confirm"),
+                        AgentKind::Pin => t!("bluetooth.send_pin"),
+                        AgentKind::Passkey => t!("bluetooth.send_passkey"),
+                        _ => t!("bluetooth.allow"),
                     };
                     let ready = !typing
                         || (!page.typed.trim().is_empty()
@@ -1012,10 +1052,10 @@ fn dialogs(ui: &mut Ui, page: &mut BluetoothPage, client: &Bluetooth, view: &Blu
                     {
                         decided = Some(Answer::Accept(page.typed.clone()));
                     }
-                    if ui.button("Reject").clicked() {
+                    if ui.button(t!("bluetooth.reject")).clicked() {
                         decided = Some(Answer::Reject);
                     }
-                } else if ui.button("Close").clicked() {
+                } else if ui.button(t!("bluetooth.close")).clicked() {
                     decided = Some(Answer::Reject);
                 }
             });
@@ -1037,15 +1077,15 @@ fn dialogs(ui: &mut Ui, page: &mut BluetoothPage, client: &Bluetooth, view: &Blu
         let name = page.name(&path);
         let modal = Modal::new(Id::unique("bt-forget")).show(ui.ctx(), |ui| {
             ui.set_max_width(360.0);
-            ui.label(format!(
-                "Forget {name}? It has to be paired again before it can be used."
-            ));
+            ui.label(t!("bluetooth.forget_ask", name = name.as_str()));
             ui.add_space(8.0);
             ui.horizontal(|ui| {
-                if ui.button("Forget").clicked() {
+                if ui.button(t!("bluetooth.forget_yes")).clicked() {
                     return Some(true);
                 }
-                ui.button("Keep").clicked().then_some(false)
+                ui.button(t!("bluetooth.forget_no"))
+                    .clicked()
+                    .then_some(false)
             })
             .inner
         });

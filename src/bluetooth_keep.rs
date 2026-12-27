@@ -154,7 +154,24 @@ impl Why {
         )
     }
 
-    /// What the window says.
+    /// What the window says, in the language in use.
+    pub fn label(self) -> String {
+        let key = match self {
+            Why::UserDisconnected => "user_disconnected",
+            Why::DisconnectedElsewhere => "elsewhere",
+            Why::Fought => "fought",
+            Why::PairingLost => "pairing_lost",
+            Why::NoProfile => "no_profile",
+            Why::AdapterOff => "adapter_off",
+            Why::Removed => "removed",
+            Why::NotPaired => "not_paired",
+            Why::Blocked => "blocked",
+            Why::NoBluez => "no_bluez",
+        };
+        crate::i18n::tr(&format!("bluetooth.keep.why.{key}"), &[])
+    }
+
+    /// The same in English (the log's).
     pub fn text(self) -> &'static str {
         match self {
             Why::UserDisconnected => "disconnected here - Connect resumes",
@@ -365,24 +382,35 @@ impl Status {
     /// The words of the window; `now` for the time left.
     pub fn text(&self, now: Instant) -> String {
         match self {
-            Status::Connected => "kept connected".into(),
-            Status::Connecting { attempt } => format!("reconnecting (attempt {attempt})…"),
+            Status::Connected => t!("bluetooth.keep.status.connected"),
+            Status::Connecting { attempt } => {
+                t!("bluetooth.keep.status.connecting", attempt = *attempt)
+            }
             Status::Waiting { attempt, at, guess } => {
                 let left = at.saturating_duration_since(now).as_secs_f64().ceil() as u64;
                 let why = if *guess {
-                    " (disconnected while nothing played, and BlueZ did not say why: \
-                     tried once - disconnected again, it stays so)"
+                    format!(" ({})", t!("bluetooth.keep.status.guess"))
                 } else {
-                    ""
+                    String::new()
                 };
                 if left == 0 {
-                    format!("reconnecting (attempt {attempt})…{why}")
+                    format!(
+                        "{}{why}",
+                        t!("bluetooth.keep.status.waiting_now", attempt = *attempt)
+                    )
                 } else {
-                    format!("reconnecting: attempt {attempt} in {left} s{why}")
+                    format!(
+                        "{}{why}",
+                        t!(
+                            "bluetooth.keep.status.waiting",
+                            attempt = *attempt,
+                            left = left
+                        )
+                    )
                 }
             }
-            Status::Stopped(why) => format!("keep connected paused: {}", why.text()),
-            Status::Pending => "keep connected: waiting for BlueZ".into(),
+            Status::Stopped(why) => t!("bluetooth.keep.status.stopped", why = why.label()),
+            Status::Pending => t!("bluetooth.keep.status.pending"),
         }
     }
 }
@@ -1197,6 +1225,7 @@ mod tests {
     /// plays, was the user's doing. A reason arriving late judges again.
     #[test]
     fn without_a_reason_a_drop_while_paused_is_tried_once_while_playing_as_any() {
+        crate::english_for_tests();
         let t0 = Instant::now();
         let idle = timing().idle_retry;
         // paused: one try after the long wait, said as a guess

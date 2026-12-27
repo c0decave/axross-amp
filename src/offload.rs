@@ -241,10 +241,7 @@ pub fn decide(sys: &System, dedicated: bool, env: &dyn Fn(&str) -> Option<String
     if boot.connected == Some(false) && dgpu.connected == Some(true) {
         return Decision {
             set: Vec::new(),
-            note: Some(format!(
-                "Two GPUs: the display is on the {} one - nothing to ask for",
-                dgpu.vendor_name()
-            )),
+            note: Some(t!("gpu.display_on", vendor = dgpu.vendor_name())),
         };
     }
     // (a GPU bound to another driver than a graphics one - vfio-pci, handed
@@ -253,10 +250,10 @@ pub fn decide(sys: &System, dedicated: bool, env: &dyn Fn(&str) -> Option<String
     if !dgpu.driver.is_empty() && !DRM.contains(&dgpu.driver.as_str()) {
         return Decision {
             set: Vec::new(),
-            note: Some(format!(
-                "Two GPUs: the {} one is held by {} (not a graphics driver) - nothing to ask for",
-                dgpu.vendor_name(),
-                dgpu.driver
+            note: Some(t!(
+                "gpu.held_by",
+                vendor = dgpu.vendor_name(),
+                driver = dgpu.driver.as_str()
             )),
         };
     }
@@ -270,10 +267,7 @@ pub fn decide(sys: &System, dedicated: bool, env: &dyn Fn(&str) -> Option<String
     if !boot_integrated {
         return Decision {
             set: Vec::new(),
-            note: Some(format!(
-                "Two GPUs: {} draws the screen already - nothing to ask for",
-                boot.vendor_name()
-            )),
+            note: Some(t!("gpu.draws_already", vendor = boot.vendor_name())),
         };
     }
     // (the program's own, from the process it was started by: not the
@@ -287,21 +281,18 @@ pub fn decide(sys: &System, dedicated: bool, env: &dyn Fn(&str) -> Option<String
     if !user_set.is_empty() {
         return Decision {
             set: Vec::new(),
-            note: Some(format!(
-                "Two GPUs ({} and {}): the environment chooses ({} set) - left as it is",
-                igpu.vendor_name(),
-                dgpu.vendor_name(),
-                user_set.join(", ")
+            note: Some(t!(
+                "gpu.environment",
+                integrated = igpu.vendor_name(),
+                dedicated = dgpu.vendor_name(),
+                set = user_set.join(", ")
             )),
         };
     }
     if !dedicated {
         return Decision {
             set: Vec::new(),
-            note: Some(format!(
-                "Two GPUs: the integrated one ({}) is used, as the setting says",
-                igpu.vendor_name()
-            )),
+            note: Some(t!("gpu.integrated_used", vendor = igpu.vendor_name())),
         };
     }
     if dgpu.vendor == 0x10de && (dgpu.driver == "nvidia" || sys.nvidia_driver) {
@@ -319,19 +310,16 @@ pub fn decide(sys: &System, dedicated: bool, env: &dyn Fn(&str) -> Option<String
                 f.to_string_lossy().into_owned(),
             ));
         }
-        let mut note = format!(
-            "Dedicated GPU (NVIDIA, its own driver) asked for through PRIME render offload{}",
-            if sys.nvidia_egl.is_none() {
-                " - NVIDIA's EGL vendor file was not found, OpenGL may stay on the integrated GPU"
+        let mut note = t!(
+            "gpu.nvidia",
+            egl = if sys.nvidia_egl.is_none() {
+                format!(" - {}", t!("gpu.nvidia_egl"))
             } else {
-                ""
+                String::new()
             }
         );
         if !sys.vulkan_loader {
-            note.push_str(
-                "; no Vulkan loader is installed (Debian and Ubuntu: libvulkan1, Fedora: \
-                 vulkan-loader, Arch: vulkan-icd-loader) - drawn with OpenGL",
-            );
+            note.push_str(&format!("; {}", t!("gpu.no_vulkan")));
         }
         return Decision {
             set,
@@ -341,13 +329,13 @@ pub fn decide(sys: &System, dedicated: bool, env: &dyn Fn(&str) -> Option<String
     // a Mesa driver for the dedicated GPU (nouveau, amdgpu, radeon): DRI_PRIME
     Decision {
         set: vec![(MARK, "1".to_string()), ("DRI_PRIME", "1".to_string())],
-        note: Some(format!(
-            "Dedicated GPU ({}, driver {}) asked for through DRI_PRIME",
-            dgpu.vendor_name(),
-            if dgpu.driver.is_empty() {
-                "unknown"
+        note: Some(t!(
+            "gpu.mesa",
+            vendor = dgpu.vendor_name(),
+            driver = if dgpu.driver.is_empty() {
+                t!("gpu.driver_unknown")
             } else {
-                &dgpu.driver
+                dgpu.driver.clone()
             }
         )),
     }
@@ -391,7 +379,7 @@ pub fn prefer_dedicated(graphics: &str) -> Start {
         unsafe { std::env::set_var(name, value) };
     }
     let note = if again && sys.gpus.len() > 1 {
-        Some("The dedicated GPU gave no window: the integrated one is used".to_string())
+        Some(t!("gpu.gave_no_window"))
     } else {
         decision.note
     };
@@ -501,6 +489,7 @@ mod tests {
 
     #[test]
     fn the_owners_laptop_asks_for_its_nvidia_gpu_through_prime_offload() {
+        crate::english_for_tests();
         // Intel Iris Xe draws the screen, NVIDIA with its own driver, its
         // EGL vendor file, no Vulkan loader
         let dir = crate::testdir::Scratch::new("offload-owner");
@@ -550,6 +539,7 @@ mod tests {
 
     #[test]
     fn intel_with_nouveau_asks_through_dri_prime() {
+        crate::english_for_tests();
         let dir = crate::testdir::Scratch::new("offload-nouveau");
         tree(
             &dir,
@@ -572,6 +562,7 @@ mod tests {
 
     #[test]
     fn an_amd_apu_and_an_amd_card_are_told_apart_by_their_memory() {
+        crate::english_for_tests();
         // a Ryzen APU (512 MB carved out) draws the screen, a Radeon RX
         // (8 GB) sleeps: DRI_PRIME
         let dir = crate::testdir::Scratch::new("offload-amd");
@@ -606,6 +597,7 @@ mod tests {
 
     #[test]
     fn one_gpu_or_a_virtual_machine_asks_for_nothing() {
+        crate::english_for_tests();
         let none = |_: &str| None;
         for (name, cards) in [
             ("single", vec![("card0", "0x8086", "i915", "1", None)]),
@@ -644,6 +636,7 @@ mod tests {
 
     #[test]
     fn the_copy_in_the_background_keeps_its_way_back() {
+        crate::english_for_tests();
         let sys = System {
             gpus: vec![gpu(0x8086, "i915", true), gpu(0x10de, "nvidia", false)],
             nvidia_driver: true,
@@ -670,6 +663,7 @@ mod tests {
 
     #[test]
     fn a_desktop_whose_display_is_on_the_card_or_a_card_held_for_a_vm_asks_nothing() {
+        crate::english_for_tests();
         let none = |_: &str| None;
         // the BIOS made the Intel GPU the first, the monitor is on the card
         let mut sys = System {
@@ -730,6 +724,7 @@ mod tests {
 
     #[test]
     fn helpers_get_none_of_the_programs_variables() {
+        crate::english_for_tests();
         let mut c = std::process::Command::new("/bin/true");
         helper(&mut c);
         let removed: Vec<String> = c
@@ -747,6 +742,7 @@ mod tests {
 
     #[test]
     fn started_again_it_has_none_of_the_variables() {
+        crate::english_for_tests();
         let command = again_without(Path::new("/bin/true"), &["-F".into(), "a.mp3".into()]);
         let envs: Vec<(String, Option<String>)> = command
             .get_envs()

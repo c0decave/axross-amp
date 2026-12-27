@@ -74,84 +74,73 @@ const AUDIO_KINDS: [&str; 5] = ["Speaker", "Headset", "Headphones", "Earbuds", "
 pub fn error_text(name: &str, message: &str) -> String {
     let message = message.trim();
     let low = message.to_lowercase();
-    const RFKILL: &str = "Bluetooth is blocked (rfkill). Unblock it with the wireless switch or \
-                          `rfkill unblock bluetooth`.";
-    const NOT_RUNNING: &str = "The Bluetooth service (bluetoothd) is not running.";
-    const SLOW: &str = "BlueZ did not answer in time.";
+    const RFKILL: &str = "bluetooth.err.rfkill";
+    const NOT_RUNNING: &str = "bluetooth.err.not_running";
+    const SLOW: &str = "bluetooth.err.slow";
     if low.contains("rfkill") {
-        return RFKILL.into();
+        return t!("bluetooth.err.rfkill");
     }
     if low.contains("profile-unavailable") {
-        return "The device offers no profile this computer can use. For speakers and \
-                headphones the sound server needs its Bluetooth support (PipeWire's or \
-                PulseAudio's Bluetooth module)."
-            .into();
+        return t!("bluetooth.err.no_profile");
     }
     if low.contains("page-timeout") || low.contains("page timeout") {
-        return "The device did not answer - is it switched on and in range?".into();
+        return t!("bluetooth.err.no_answer");
     }
     let text = match name {
-        "org.bluez.Error.NotReady" => {
-            "The Bluetooth adapter is not ready - switch the adapter on first."
-        }
-        "org.bluez.Error.AuthenticationFailed" => {
-            "Pairing failed: the PIN or passkey did not match, or the device refused."
-        }
-        "org.bluez.Error.AuthenticationRejected" => "Pairing was rejected.",
-        "org.bluez.Error.AuthenticationCanceled" => "Pairing was canceled.",
-        "org.bluez.Error.AuthenticationTimeout" => {
-            "Pairing timed out - the device or the answer did not come in time."
-        }
-        "org.bluez.Error.ConnectionAttemptFailed" => {
-            "The connection attempt failed - is the device switched on and in range?"
-        }
-        "org.bluez.Error.InProgress" => {
-            "Another operation on this device is still running - wait for it to finish."
-        }
-        "org.bluez.Error.AlreadyExists" => "The device is already paired.",
-        "org.bluez.Error.AlreadyConnected" => "The device is already connected.",
-        "org.bluez.Error.NotConnected" => "The device is not connected.",
-        "org.bluez.Error.DoesNotExist" => "The device is no longer known to BlueZ.",
-        "org.bluez.Error.NotAvailable" => "This is not available on the device or adapter.",
-        "org.bluez.Error.NotSupported" => "The device or adapter does not support this.",
-        "org.bluez.Error.NotAuthorized" => "BlueZ refused: not authorized.",
-        "org.bluez.Error.NotPermitted" => "The device does not allow this.",
+        "org.bluez.Error.NotReady" => "bluetooth.err.not_ready",
+        "org.bluez.Error.AuthenticationFailed" => "bluetooth.err.auth_failed",
+        "org.bluez.Error.AuthenticationRejected" => "bluetooth.err.auth_rejected",
+        "org.bluez.Error.AuthenticationCanceled" => "bluetooth.err.auth_canceled",
+        "org.bluez.Error.AuthenticationTimeout" => "bluetooth.err.auth_timeout",
+        "org.bluez.Error.ConnectionAttemptFailed" => "bluetooth.err.connect_failed",
+        "org.bluez.Error.InProgress" => "bluetooth.err.in_progress",
+        "org.bluez.Error.AlreadyExists" => "bluetooth.err.already_paired",
+        "org.bluez.Error.AlreadyConnected" => "bluetooth.err.already_connected",
+        "org.bluez.Error.NotConnected" => "bluetooth.err.not_connected",
+        "org.bluez.Error.DoesNotExist" => "bluetooth.err.unknown_device",
+        "org.bluez.Error.NotAvailable" => "bluetooth.err.not_available",
+        "org.bluez.Error.NotSupported" => "bluetooth.err.not_supported",
+        "org.bluez.Error.NotAuthorized" => "bluetooth.err.not_authorized",
+        "org.bluez.Error.NotPermitted" => "bluetooth.err.not_permitted",
         "org.bluez.Error.Blocked" => RFKILL,
         "org.freedesktop.DBus.Error.NoReply" | "org.freedesktop.DBus.Error.Timeout" => SLOW,
         "org.freedesktop.DBus.Error.ServiceUnknown"
         | "org.freedesktop.DBus.Error.NameHasNoOwner" => NOT_RUNNING,
-        "org.freedesktop.DBus.Error.Disconnected" => "The connection to the system D-Bus was lost.",
-        "org.freedesktop.DBus.Error.UnknownObject" => "The device or adapter is gone.",
-        "org.freedesktop.DBus.Error.AccessDenied" => {
-            "D-Bus denied the request - is your user allowed to use Bluetooth?"
-        }
+        "org.freedesktop.DBus.Error.Disconnected" => "bluetooth.err.disconnected",
+        "org.freedesktop.DBus.Error.UnknownObject" => "bluetooth.err.gone",
+        "org.freedesktop.DBus.Error.AccessDenied" => "bluetooth.err.denied",
         "org.bluez.Error.Failed" => {
             return if message.is_empty() {
-                "BlueZ reported a failure.".into()
+                t!("bluetooth.err.failure")
             } else {
-                format!("BlueZ reported a failure: {}", device_text(message))
+                t!(
+                    "bluetooth.err.failure_detail",
+                    detail = device_text(message)
+                )
             };
         }
         "org.bluez.Error.InvalidArguments" => {
-            return format!(
-                "BlueZ rejected the request as invalid: {}",
-                device_text(message)
-            );
+            return t!("bluetooth.err.invalid", detail = device_text(message));
         }
         _ => "",
     };
     if !text.is_empty() {
+        let text = crate::i18n::tr(text, &[]);
         if (name.ends_with("NotSupported")
             || name.ends_with("NotAvailable")
             || name.ends_with("AccessDenied"))
             && !message.is_empty()
         {
-            return format!("{text} ({})", device_text(message));
+            return t!(
+                "bluetooth.err.with_detail",
+                text = text.as_str(),
+                detail = device_text(message)
+            );
         }
-        return text.into();
+        return text;
     }
     match (name.is_empty(), message.is_empty()) {
-        (true, true) => "The operation failed.".into(),
+        (true, true) => t!("bluetooth.err.operation_failed"),
         (false, false) => format!("{name}: {}", device_text(message)),
         (false, true) => name.into(),
         (true, false) => device_text(message),
@@ -193,6 +182,49 @@ pub fn device_text(value: &str) -> String {
             .join(" ")
     };
     text.chars().take(MAX_NAME).collect()
+}
+
+/// A device's kind (`device_kind`, English) in the language in use.
+pub fn kind_label(kind: &str) -> String {
+    let key = match kind {
+        "Keyboard" => "keyboard",
+        "Mouse" => "mouse",
+        "Game Controller" => "game_controller",
+        "Tablet" => "tablet",
+        "Earbuds" => "earbuds",
+        "Headset" => "headset",
+        "Headphones" => "headphones",
+        "Speaker" => "speaker",
+        "Phone" => "phone",
+        "Computer" => "computer",
+        "Camera" => "camera",
+        "Printer" => "printer",
+        "Scanner" => "scanner",
+        "Modem" => "modem",
+        "Network" => "network",
+        "Display" => "display",
+        "Media Player" => "media_player",
+        "Watch" => "watch",
+        "Clock" => "clock",
+        "Remote Control" => "remote_control",
+        "Eyeglasses" => "eyeglasses",
+        "Tag" => "tag",
+        "Health Device" => "health_device",
+        "Input Device" => "input_device",
+        "Fitness Sensor" => "fitness_sensor",
+        "Sensor" => "sensor",
+        "Light" => "light",
+        "Climate Device" => "climate_device",
+        "Access Control" => "access_control",
+        "Audio Source" => "audio_source",
+        "Vehicle" => "vehicle",
+        "Appliance" => "appliance",
+        "Hearing Aid" => "hearing_aid",
+        "Device" => "device",
+        "Audio Device" => "audio_device",
+        other => return other.to_owned(),
+    };
+    crate::i18n::tr(&format!("bluetooth.kind.{key}"), &[])
 }
 
 /// "Speaker", "Headset", "Phone", ... from an exact GAP Appearance (a BLE
@@ -672,20 +704,12 @@ impl Status {
     /// What the window says ("" when ready).
     pub fn text(&self) -> String {
         match self {
-            Status::Starting => "Asking BlueZ…".into(),
-            Status::Unavailable(why) => format!(
-                "The system D-Bus cannot be reached ({why}). Bluetooth is driven through BlueZ \
-                 on the system D-Bus."
-            ),
-            Status::NotRunning => "The Bluetooth service (bluetoothd) is not running. Start it \
-                                   (for example: systemctl start bluetooth); this page notices \
-                                   when it runs."
-                .into(),
-            Status::NoAdapter => "No Bluetooth adapter found. Plug one in or unblock it \
-                                  (rfkill); this page notices when it appears."
-                .into(),
+            Status::Starting => t!("bluetooth.status.starting"),
+            Status::Unavailable(why) => t!("bluetooth.status.unavailable", why = why.as_str()),
+            Status::NotRunning => t!("bluetooth.status.not_running"),
+            Status::NoAdapter => t!("bluetooth.status.no_adapter"),
             Status::Ready => String::new(),
-            Status::Error(why) => format!("BlueZ could not be read: {why}"),
+            Status::Error(why) => t!("bluetooth.status.error", why = why.as_str()),
         }
     }
 }
@@ -2392,6 +2416,7 @@ mod tests {
 
     #[test]
     fn errors_read_as_sentences() {
+        crate::english_for_tests();
         assert_eq!(
             error_text(
                 "org.bluez.Error.AuthenticationFailed",

@@ -877,7 +877,7 @@ fn open_output(
     // (alsa-lib's own lines through the program's limiter)
     #[cfg(target_os = "linux")]
     quiet_alsa_lib();
-    let mut last = String::from("no audio output");
+    let mut last = t!("engine.err.no_output");
     for host in hosts() {
         let chosen = device
             .and_then(|id| id.parse::<cpal::DeviceId>().ok())
@@ -909,7 +909,7 @@ fn open_output(
             cpal::SupportedBufferSize::Unknown => None,
         };
         let sizes = small.into_iter().chain([cpal::BufferSize::Default]);
-        let mut result = Err(String::from("no buffer size"));
+        let mut result = Err(t!("engine.err.no_buffer"));
         for size in sizes {
             let mut stream_config: cpal::StreamConfig = config.into();
             stream_config.buffer_size = size;
@@ -919,7 +919,10 @@ fn open_output(
                 cpal::SampleFormat::I16 => build::<i16>(&device, stream_config, s),
                 cpal::SampleFormat::U16 => build::<u16>(&device, stream_config, s),
                 cpal::SampleFormat::I32 => build::<i32>(&device, stream_config, s),
-                other => Err(format!("sample format {other:?} not supported")),
+                other => Err(t!(
+                    "engine.err.sample_format",
+                    format = format!("{other:?}")
+                )),
             };
             if result.is_ok() {
                 break;
@@ -1635,16 +1638,16 @@ fn open_file(path: &str) -> Result<(MediaSourceStream<'static>, Hint), String> {
     let path_os = crate::fspath::to_path(path);
     let meta = std::fs::metadata(&path_os).map_err(|e| {
         if e.kind() == std::io::ErrorKind::NotFound {
-            "no such file".to_owned()
+            t!("engine.err.no_file")
         } else {
             e.to_string()
         }
     })?;
     if !meta.is_file() {
-        return Err("not a file".into());
+        return Err(t!("engine.err.not_a_file"));
     }
     if meta.len() == 0 {
-        return Err("the file is empty".into());
+        return Err(t!("engine.err.empty"));
     }
     let file = File::open(&path_os).map_err(|e| e.to_string())?;
     let source: Box<dyn symphonia::core::io::MediaSource> =
@@ -1799,10 +1802,10 @@ fn open_media(
         )
         .map_err(|e| match e {
             SymError::IoError(e) if e.kind() == std::io::ErrorKind::UnexpectedEof => {
-                "the file is empty or cut short".to_owned()
+                t!("engine.err.cut_short")
             }
             SymError::IoError(e) => e.to_string(),
-            e => format!("not a supported audio file ({e})"),
+            e => t!("engine.err.not_audio", why = e.to_string()),
         })?;
     let track = format
         .default_track(TrackType::Audio)
@@ -1834,7 +1837,7 @@ fn open_media(
     let options = AudioDecoderOptions::default().gapless(mp3.is_none());
     let decoder = codecs()
         .make_audio_decoder(&params, &options)
-        .map_err(|e| format!("cannot decode it ({e})"))?;
+        .map_err(|e| t!("engine.err.cannot_decode", why = e.to_string()))?;
     let rate = params.sample_rate.unwrap_or(44_100);
     // (a header's rate of 0 or 1 Hz - a broken or hostile file - played
     // "0:00" for ever, the 1 Hz one resampled into 560 MB: refused here,
@@ -2205,7 +2208,7 @@ impl Decoding {
             .clone();
         self.decoder = codecs()
             .make_audio_decoder(&params, &self.options)
-            .map_err(|e| format!("cannot decode it ({e})"))?;
+            .map_err(|e| t!("engine.err.cannot_decode", why = e.to_string()))?;
         self.track_id = track.id;
         self.time_base = track.time_base;
         let rate = params.sample_rate.unwrap_or(self.rate);
@@ -2773,7 +2776,7 @@ fn produce(
                         let radio = answer.length.is_none() && (answer.icy || cut_short);
                         match ended {
                             Ok(()) if !radio => return None,
-                            Ok(()) => "the server ended it".to_owned(),
+                            Ok(()) => t!("engine.err.server_ended"),
                             Err(why) => why,
                         }
                     }
@@ -2791,12 +2794,15 @@ fn produce(
         }
         tries += 1;
         if tries > RECONNECTS {
-            return Some(format!("the stream broke off ({why})"));
+            return Some(t!("engine.err.stream_broke", why = why.as_str()));
         }
         send(Event::Notice {
             generation,
-            message: format!(
-                "The stream broke off ({why}) - connecting again ({tries} of {RECONNECTS})…"
+            message: t!(
+                "engine.notice.reconnect",
+                why = why.as_str(),
+                tries = tries,
+                max = RECONNECTS
             ),
         });
         wait(1 << (tries - 1), cancel);
@@ -2923,7 +2929,7 @@ impl FileSource {
             Ok(Feed::Failed(why)) => Err(why),
             Ok(_) => Ok(false),
             Err(TryRecvError::Empty) => Ok(false),
-            Err(TryRecvError::Disconnected) => Err("it could not be read".into()),
+            Err(TryRecvError::Disconnected) => Err(t!("engine.err.unreadable")),
         }
     }
 
@@ -3129,7 +3135,10 @@ impl Player {
             self.output_ok = false;
             self.out_rate = 48_000;
             self.shared.playing.store(false, Ordering::Relaxed);
-            return self.send(Event::Output("no sound: no audio device".into()));
+            return self.send(Event::Output(format!(
+                "no sound: {}",
+                t!("engine.err.no_device")
+            )));
         }
         self.output_ok = true;
         if self.headless {
@@ -3139,7 +3148,7 @@ impl Player {
         }
         let opened = match open_output(self.shared.clone(), device) {
             Err(why) if device.is_some() => open_output(self.shared.clone(), None)
-                .map(|(s, r, name)| (s, r, format!("{name} - the output chosen is not there")))
+                .map(|(s, r, name)| (s, r, t!("engine.output_missing", name = name.as_str())))
                 .map_err(|_| why),
             other => other,
         };
@@ -3835,7 +3844,7 @@ impl Player {
                 self.current = None;
                 self.send(Event::Failed {
                     generation,
-                    message: "it could not be read".into(),
+                    message: t!("engine.err.unreadable"),
                 });
             }
         }
@@ -3904,7 +3913,7 @@ impl Player {
             let feed = match f.rx.try_recv() {
                 Ok(feed) => feed,
                 Err(TryRecvError::Empty) => return moved,
-                Err(TryRecvError::Disconnected) => Feed::Failed("it could not be read".into()),
+                Err(TryRecvError::Disconnected) => Feed::Failed(t!("engine.err.unreadable")),
             };
             let generation = f.generation;
             match feed {
