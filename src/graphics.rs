@@ -60,6 +60,15 @@ impl Preference {
         }
     }
 
+    /// The preference's name in the language in use.
+    pub fn label(self) -> String {
+        match self {
+            Preference::Auto => t!("graphics.pref_auto"),
+            Preference::PowerSaving => t!("graphics.pref_saving"),
+            Preference::HighPerformance => t!("graphics.pref_high"),
+        }
+    }
+
     /// The setting, unless `WGPU_POWER_PREF` says `low` or `high`.
     pub fn with_env(self) -> Preference {
         match std::env::var("WGPU_POWER_PREF").as_deref() {
@@ -143,16 +152,13 @@ pub fn battery_in(supplies: &std::path::Path) -> Option<bool> {
 /// eframe's own, as it prints): what it was, and the three ways out that
 /// need no window - Options cannot be reached then.
 pub fn start_failed(error: &str) -> String {
-    format!(
-        "axross-amp: the window's graphics could not be set up: {error}\n\
-         Another adapter or backend can be asked for at the start:\n  \
-         WGPU_BACKEND=gl axross-amp          OpenGL in place of Vulkan / DX12 / Metal (also: vulkan, dx12, metal)\n  \
-         WGPU_POWER_PREF=high axross-amp     the dedicated GPU (low: the integrated one)\n  \
-         WGPU_ADAPTER_NAME=intel axross-amp  the adapter whose name holds the word\n\
-         The setting itself is \"graphics\" (\"auto\", \"low\", \"high\") in {}.",
-        crate::state::config_dir()
+    t!(
+        "cli.msg.graphics_failed",
+        error = error,
+        path = crate::state::config_dir()
             .join(crate::state::AMP_FILE)
             .display()
+            .to_string()
     )
 }
 

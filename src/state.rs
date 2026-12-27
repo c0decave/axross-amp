@@ -174,6 +174,9 @@ pub struct AmpSettings {
     /// "intense" (livelier, still never more than three flashes a second;
     /// chosen only after a photosensitivity warning).
     pub motion: String,
+    /// The language of the texts: "auto" (the system's, else German) or
+    /// "de", "en", "pl", "es" (src/i18n.rs).
+    pub language: String,
     /// The window's theme (`theme::THEMES`' key); following the desktop's
     /// light or dark, the two it pairs; the accent from the cover (made to
     /// read in the theme) or the theme's own.
@@ -255,6 +258,7 @@ impl Default for AmpSettings {
             fade_on_skip: false,
             classic_plus: false,
             motion: "calm".into(),
+            language: "auto".into(),
             theme: "midnight".into(),
             follow_system: false,
             light_theme: "paper".into(),
@@ -334,6 +338,11 @@ pub fn read_amp(path: &Path) -> AmpSettings {
     }
     if let Some(m) = text(&map, "motion").filter(|m| m == "calm" || m == "intense") {
         settings.motion = m;
+    }
+    if let Some(l) =
+        text(&map, "language").filter(|l| l == "auto" || crate::i18n::Lang::from_tag(l).is_some())
+    {
+        settings.language = l;
     }
     let known = |k: &String| crate::theme::THEMES.iter().any(|t| t.key == k);
     if let Some(t) = text(&map, "theme").filter(known) {
@@ -449,6 +458,7 @@ pub fn write_amp(path: &Path, settings: &AmpSettings) -> std::io::Result<()> {
     map.insert("fade_on_skip".into(), json!(settings.fade_on_skip));
     map.insert("classic_plus".into(), json!(settings.classic_plus));
     map.insert("motion".into(), json!(settings.motion));
+    map.insert("language".into(), json!(settings.language));
     map.insert("theme".into(), json!(settings.theme));
     map.insert("follow_system".into(), json!(settings.follow_system));
     map.insert("light_theme".into(), json!(settings.light_theme));
@@ -1457,6 +1467,7 @@ mod tests {
             fade_on_skip: true,
             classic_plus: true,
             motion: "intense".into(),
+            language: "pl".into(),
             theme: "sakura".into(),
             follow_system: true,
             light_theme: "daylight".into(),
@@ -1496,6 +1507,8 @@ mod tests {
             ("high", "auto")
         );
         assert_eq!(back.motion, "intense");
+        assert_eq!(back.language, "pl");
+        assert_eq!(fresh.language, "auto");
         assert!(!back.generated_covers && fresh.generated_covers);
         assert!(!back.scroll_titles && fresh.scroll_titles);
         assert_eq!(

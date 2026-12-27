@@ -14,47 +14,45 @@
 #![cfg_attr(windows, windows_subsystem = "windows")]
 
 use axross_amp::app;
+use axross_amp::t;
 
-const USAGE: &str = "axross-amp [--foreground] [--new-instance] [FILE|FOLDER|PLAYLIST|URL ...]
-       axross-amp --help | --version | --adapters
+/// The `--help` text, in the language in use (src/i18n.rs, i18n/*.tsv).
+fn usage() -> String {
+    [
+        t!("cli.help.usage"),
+        t!("cli.help.about"),
+        t!("cli.help.detach"),
+        t!("cli.help.options"),
+        t!("cli.help.lang"),
+        t!("cli.help.log"),
+        t!("cli.help.gpu"),
+        t!("cli.help.keys"),
+    ]
+    .join("\n\n")
+}
 
-Play local audio (MP3, FLAC, Ogg Vorbis, Opus, AAC / M4A, ALAC, WAV, AIFF, CAF),
-folders and M3U / PLS playlists, and internet radio by its http(s) URL.
-The Mixer tab drives the sound server (pactl), the Bluetooth tab BlueZ.
-A player already running (Linux) takes the files of a second start;
---new-instance starts another one anyway.
-
-Started from a terminal it goes to the background and the prompt comes
-back; it writes to ~/.cache/axross-amp/detached.log (macOS:
-~/Library/Caches/axross-amp/detached.log). A start that fails within two
-seconds is said there and then (exit status 1); one still starting after
-two seconds goes on in the background and says so (exit status 0).
---foreground (-F) keeps it in the terminal, and so does --debug.
---version says which version it is, --help (-h) this, --adapters every
-graphics adapter found and the one the window would draw with. (--self-test and --after-update are the
-updater's: a new release run once before it is put in place, and started
-by Restart now.)
-
-Its log is ~/.local/state/axross-amp/logs/axross-amp.log (macOS:
-~/Library/Logs/axross-amp, Windows: %LOCALAPPDATA%\\axross-amp\\logs), with
-crash.log beside it: a line for every start, every panic, and a stack of
-every thread on kill -USR1 <pid> or when the window stops answering for
-5 s. --debug writes more to it, and to the terminal.
-
-On a Linux laptop with two GPUs, Options -> Graphics -> High performance
-(or Auto on a machine without a battery) asks for the dedicated one
-through PRIME render offload; a window it cannot give is made again on
-the integrated one.
-
-Keys: Space play / pause, Left / Right seek 5 s (Shift: 30 s), Ctrl+Left /
-Right previous / next, Up / Down or + / - volume, Home the track's start,
-M mute, N next, P previous, V / Shift+V the next / previous visualization,
-J / L back / on 15 s, D the pictures on another display, F11 full screen,
-Esc out of full screen or the large picture (or closes a dialog, the
-display view), Ctrl+F the playlist's filter;
-in the playlist Ctrl+Up / Down choose a track, Alt+Up / Down move it, Enter
-play it, Delete remove it, Ctrl+Z undo.
-The mouse wheel seeks over the position and sets the volume over its slider.";
+/// The language the user asked for: `--lang` first, then the setting
+/// (`auto`: the system's). A `--lang` that is none of the four ends the
+/// program, in the system's language.
+fn start_language(args: &[String], setting: &str) -> axross_amp::i18n::Lang {
+    let cli = match axross_amp::i18n::lang_from_args(args) {
+        Ok(l) => l,
+        Err(_) => {
+            axross_amp::start_language(None, "auto");
+            let value = args
+                .iter()
+                .enumerate()
+                .find_map(|(i, a)| match a.strip_prefix("--lang=") {
+                    Some(v) => Some(v.to_string()),
+                    None => (a == "--lang").then(|| args.get(i + 1).cloned().unwrap_or_default()),
+                })
+                .unwrap_or_default();
+            axross_amp::say!("{}", t!("cli.msg.lang_invalid", value = value));
+            std::process::exit(2);
+        }
+    };
+    axross_amp::start_language(cli, setting)
+}
 
 fn main() -> eframe::Result {
     // (first, before any thread: SIGUSR1 - the thread dump - goes to diag's
@@ -84,8 +82,14 @@ fn main() -> eframe::Result {
         .skip(1)
         .map(|a| axross_amp::fspath::os_to_string(&a))
         .collect();
+    // (the language before the first text, --help's included: --lang, the
+    // setting, AXROSS_LANG, the system's)
+    let settings = axross_amp::state::read_amp(
+        &axross_amp::state::config_dir().join(axross_amp::state::AMP_FILE),
+    );
+    start_language(&args, &settings.language);
     if args.iter().any(|a| a == "-h" || a == "--help") {
-        println!("{USAGE}");
+        println!("{}", usage());
         return Ok(());
     }
     if args.iter().any(|a| a == "--version") {
@@ -97,7 +101,7 @@ fn main() -> eframe::Result {
     if args.iter().any(|a| a == "--self-test") {
         #[cfg(target_os = "linux")]
         if let Some(missing) = window_library_missing() {
-            axross_amp::say!("axross-amp: the window cannot be opened: {missing}");
+            axross_amp::say!("{}", t!("cli.msg.window_cannot_open", why = missing));
             std::process::exit(1);
         }
         println!(
@@ -106,10 +110,7 @@ fn main() -> eframe::Result {
         );
         return Ok(());
     }
-    // the settings: the window's size, the graphics adapter
-    let settings = axross_amp::state::read_amp(
-        &axross_amp::state::config_dir().join(axross_amp::state::AMP_FILE),
-    );
+    // (the settings are read above: the window's size, the graphics adapter)
     // (a laptop with two GPUs: the dedicated one asked for through PRIME
     // render offload where the setting wants it - here, before any thread
     // of this program exists and before the graphics: src/offload.rs)
@@ -133,9 +134,15 @@ fn main() -> eframe::Result {
     // player already running, where there is one: no process for nothing)
     let background = axross_amp::detach::wanted(&args);
     let passed: Vec<std::ffi::OsString> = std::env::args_os().skip(1).collect();
+    // (the value of `--lang xx` is no file)
+    let mut skip_value = false;
     let files: Vec<String> = args
         .into_iter()
-        .filter(|a| !a.starts_with("--") && a != "-F")
+        .filter(|a| {
+            let value_of_lang = std::mem::take(&mut skip_value);
+            skip_value = a == "--lang";
+            !value_of_lang && !a.starts_with("--") && a != "-F"
+        })
         .collect();
     // one player: a second start (a file opened from the file manager) hands
     // its files to the one running and ends
@@ -263,7 +270,7 @@ fn main() -> eframe::Result {
     // with the package that has it - winit panicked on libxkbcommon-x11)
     #[cfg(target_os = "linux")]
     if let Some(missing) = window_library_missing() {
-        axross_amp::say!("axross-amp: the window cannot be opened: {missing}");
+        axross_amp::say!("{}", t!("cli.msg.window_cannot_open", why = missing));
         std::process::exit(1);
     }
     // the window as large as it was left
@@ -351,9 +358,7 @@ fn caught<R>(offloaded: bool, run: impl FnOnce() -> R) -> R {
 /// child stays one, its pipe to the terminal's start open) without the
 /// offload (src/offload.rs).
 fn again_without_offload() -> ! {
-    axross_amp::say!(
-        "axross-amp: the window could not be made on the dedicated GPU; again on the integrated one"
-    );
+    axross_amp::say!("{}", t!("cli.msg.dedicated_failed"));
     let exe = std::env::current_exe().unwrap_or_else(|_| "axross-amp".into());
     let args: Vec<std::ffi::OsString> = std::env::args_os().skip(1).collect();
     let mut command = axross_amp::offload::again_without(&exe, &args);
@@ -411,8 +416,12 @@ fn window_library_missing() -> Option<String> {
         let handle = unsafe { libc::dlopen(name.as_ptr(), libc::RTLD_LAZY | libc::RTLD_LOCAL) };
         if handle.is_null() {
             let [debian, fedora, arch] = packages;
-            Some(format!(
-                "{library} is not installed (Debian and Ubuntu: {debian}, Fedora: {fedora}, Arch: {arch})"
+            Some(t!(
+                "cli.msg.library_missing",
+                library = library,
+                debian = debian,
+                fedora = fedora,
+                arch = arch
             ))
         } else {
             // SAFETY: the handle dlopen just gave

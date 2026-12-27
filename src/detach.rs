@@ -125,8 +125,8 @@ pub fn spawn(args: &[std::ffi::OsString]) -> Start {
     };
     let Ok(out) = out else {
         crate::say!(
-            "axross-amp: cannot write its log {} - started in the foreground",
-            log.display()
+            "{}",
+            t!("cli.msg.log_unwritable", log = log.display().to_string())
         );
         return Start::Run;
     };
@@ -170,7 +170,7 @@ pub fn spawn(args: &[std::ffi::OsString]) -> Start {
     let mut child = match child {
         Ok(c) => c,
         Err(e) => {
-            crate::say!("axross-amp: could not start in the background ({e}) - started here");
+            crate::say!("{}", t!("cli.msg.background_failed", error = e.to_string()));
             return Start::Run;
         }
     };
@@ -188,18 +188,24 @@ pub fn spawn(args: &[std::ffi::OsString]) -> Start {
             let _ = child.wait();
             let text = std::fs::read_to_string(&log).unwrap_or_default();
             let tail: Vec<&str> = text.lines().rev().take(12).collect();
-            crate::say!("axross-amp could not start:");
+            crate::say!("{}", t!("cli.msg.start_failed"));
             for line in tail.into_iter().rev() {
                 crate::say!("  {line}");
             }
-            crate::say!("(the log: {}; --foreground runs it here)", log.display());
+            crate::say!(
+                "{}",
+                t!("cli.msg.start_failed_log", log = log.display().to_string())
+            );
             Start::Exit(1)
         }
         // (still starting: it goes on; where it writes is said)
         Err(_) => {
             crate::say!(
-                "axross-amp is starting in the background (its log: {})",
-                log.display()
+                "{}",
+                t!(
+                    "cli.msg.starting_background",
+                    log = log.display().to_string()
+                )
             );
             Start::Exit(0)
         }

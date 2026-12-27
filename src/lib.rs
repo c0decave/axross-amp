@@ -14,6 +14,41 @@ macro_rules! say {
     }};
 }
 
+// (the texts of the window and the command line in de, en, pl and es:
+// axross-shared's i18n/i18n.rs, copied - kit.lock; the catalogs are i18n/*.tsv)
+#[macro_use]
+#[allow(unsafe_code, clippy::all)]
+#[rustfmt::skip]
+pub mod i18n;
+
+/// The texts of the four languages (`i18n/*.tsv`), compiled in.
+pub const CATALOGS: i18n::Catalogs = i18n_catalogs!("../i18n");
+
+/// The language the user asked for: `--lang` first, then the setting
+/// (`auto`: the system's), then `AXROSS_LANG` and the locale - and German
+/// where none of them names one of the four. Loads the catalogs.
+pub fn start_language(cli: Option<i18n::Lang>, setting: &str) -> i18n::Lang {
+    let over = cli
+        .map(|l| l.code().to_string())
+        .or_else(|| (setting != "auto").then(|| setting.to_string()));
+    i18n::init(CATALOGS, over.as_deref())
+}
+
+/// A language chosen in the settings (`auto`: the system's, else German)
+/// takes effect at once: every text is looked up per frame.
+pub fn apply_language(setting: &str) {
+    let over = (setting != "auto").then_some(setting);
+    let (lang, _) = i18n::detect(over);
+    i18n::set_lang(lang);
+}
+
+/// The catalogs loaded with English chosen (tests assert the English
+/// texts; the language is process-wide, so it is set once, never swapped).
+pub fn english_for_tests() {
+    static ONCE: std::sync::Once = std::sync::Once::new();
+    ONCE.call_once(|| i18n::load(CATALOGS, i18n::Lang::En));
+}
+
 pub mod analyzer;
 pub mod app;
 pub mod bidi;
@@ -29,7 +64,8 @@ pub mod design;
 pub mod desktop_theme;
 pub mod detach;
 /// The log file, crash.log, thread dumps on `kill -USR1`, the GUI-stall
-/// watchdog: axross-shared's diag/diag.rs, copied (kit.lock).
+/// watchdog: axross-shared's diag/diag.rs, copied (kit.lock; not reformatted).
+#[rustfmt::skip]
 pub mod diag;
 pub mod display;
 pub mod engine;
