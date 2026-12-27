@@ -104,7 +104,11 @@ jobs:
           AMP_REQUIRE_BLUEZ: "1"
         run: |
           set -o pipefail
-          cargo test --no-fail-fast 2>&1 | tee target/test-output.log \
+          # (the shared i18n kit's own runtime test swaps the process-wide catalog while the window's tests
+          # read English from it: it is run alone, below)
+          cargo test --no-fail-fast -- --skip runtime_fallback_chain_plurals_and_live_switch 2>&1 | tee target/test-output.log \
+            || { python3 scripts/test_failures.py target/test-output.log; exit 1; }
+          cargo test --lib runtime_fallback_chain_plurals_and_live_switch -- --test-threads=1 2>&1 | tee -a target/test-output.log \
             || { python3 scripts/test_failures.py target/test-output.log; exit 1; }
       - name: "Tests (no GPU on these runners: the window test is skipped)"
         if: runner.os != 'Linux'
@@ -115,7 +119,7 @@ jobs:
           # (and on macOS the program's event loop as it is built: no menu
           # item takes ⌘Q from the window - tests/macos_menu.rs, empty
           # elsewhere)
-          cargo test --no-fail-fast --lib --bins --test macos_menu 2>&1 | tee target/test-output.log \
+          cargo test --no-fail-fast --lib --bins --test macos_menu -- --skip runtime_fallback_chain_plurals_and_live_switch 2>&1 | tee target/test-output.log \
             || { "$PYTHON" scripts/test_failures.py target/test-output.log; exit 1; }
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         if: failure()
@@ -152,6 +156,10 @@ jobs:
         run: rustup toolchain install stable --profile minimal && rustup default stable
       - name: Libraries and the validators (ALSA and libopus headers; appstreamcli, desktop-file-validate, groff)
         run: sudo apt-get update && sudo apt-get install -y --no-install-recommends libasound2-dev libopus-dev pkg-config appstream desktop-file-utils groff-base
+      - name: The shared kit's files are as upstream (kit.lock), and the catalogs are complete in de, en, pl and es
+        run: |
+          python3 -I scripts/kit/kit_sync.py check
+          python3 -I scripts/kit/check_catalogs.py --dir i18n --src src --allow i18n/allow.txt --strict
       - name: AppStream metainfo, desktop entry, man page
         run: |
           appstreamcli validate --pedantic --no-net packaging/linux/*.metainfo.xml
@@ -171,5 +179,5 @@ jobs:
           set -o pipefail
           args="--locked --offline --no-fail-fast --no-default-features --features system-certs --lib --bins --test packaging --test playlist --test settings --test engine --test audio"
           cargo test $args --no-run
-          sudo unshare --net -- bash -c "ip link set lo up && runuser -u $(id -un) -- env PATH=$PATH HOME=$HOME cargo test $args" 2>&1 | tee target/test-output.log \
+          sudo unshare --net -- bash -c "ip link set lo up && runuser -u $(id -un) -- env PATH=$PATH HOME=$HOME cargo test $args -- --skip runtime_fallback_chain_plurals_and_live_switch" 2>&1 | tee target/test-output.log \
             || { python3 scripts/test_failures.py target/test-output.log; exit 1; }
