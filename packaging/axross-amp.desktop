@@ -1,13 +1,25 @@
 [Desktop Entry]
 Type=Application
 Name=axross-amp
+Name[de]=axross-amp
+Name[pl]=axross-amp
+Name[es]=axross-amp
 GenericName=Music Player
+GenericName[de]=Musikplayer
+GenericName[pl]=Odtwarzacz muzyki
+GenericName[es]=Reproductor de música
 Comment=Play music and internet radio, with an equalizer, visualizations, a mixer and Bluetooth
+Comment[de]=Spielt Musik und Internetradio, mit Equalizer, Visualisierungen, Mixer und Bluetooth
+Comment[pl]=Odtwarza muzykę i radio internetowe, z korektorem, wizualizacjami, mikserem i Bluetooth
+Comment[es]=Reproduce música y radio por internet, con ecualizador, visualizaciones, mezclador y Bluetooth
 Exec=axross-amp %U
 Icon=axross-amp
 Terminal=false
 Categories=AudioVideo;Audio;Player;Music;
 Keywords=music;audio;player;radio;equalizer;visualizer;playlist;
+Keywords[de]=Musik;Audio;Player;Radio;Equalizer;Visualisierung;Playlist;Musikplayer;
+Keywords[pl]=muzyka;audio;odtwarzacz;radio;korektor;wizualizacja;playlista;
+Keywords[es]=música;audio;reproductor;radio;ecualizador;visualización;lista de reproducción;
 MimeType=audio/mpeg;audio/mp3;audio/flac;audio/x-flac;audio/ogg;audio/x-vorbis+ogg;audio/vorbis;audio/opus;audio/x-opus+ogg;audio/mp4;audio/x-m4a;audio/aac;audio/x-aac;audio/wav;audio/x-wav;audio/aiff;audio/x-aiff;audio/x-caf;audio/webm;audio/x-matroska;audio/x-mpegurl;audio/mpegurl;application/vnd.apple.mpegurl;audio/x-scpls;
 StartupWMClass=axross-amp
 SingleMainWindow=true

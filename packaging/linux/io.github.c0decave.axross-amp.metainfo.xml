@@ -4,6 +4,9 @@
   <id>io.github.c0decave.axross-amp</id>
   <name>axross-amp</name>
   <summary>A music player with gapless playback, an equalizer and 69 visualizations</summary>
+  <summary xml:lang="de">Ein Musikplayer mit lückenloser Wiedergabe, Equalizer und 69 Visualisierungen</summary>
+  <summary xml:lang="pl">Odtwarzacz muzyki z odtwarzaniem bez przerw, korektorem i 69 wizualizacjami</summary>
+  <summary xml:lang="es">Un reproductor de música con reproducción sin pausas, ecualizador y 69 visualizaciones</summary>
   <metadata_license>CC0-1.0</metadata_license>
   <project_license>Apache-2.0</project_license>
   <developer id="io.github.c0decave">
@@ -23,6 +26,48 @@
     <p>
       The visualizations move with the music. If you or anyone watching has epilepsy or feels
       unwell, turn the pictures off in the settings.
+    </p>
+    <p xml:lang="de">
+      axross-amp spielt MP3, FLAC, Ogg Vorbis, Opus, AAC, ALAC, WAV und AIFF, Ordner, M3U- und PLS-Playlists
+      sowie Internetradio. Die Wiedergabe ist lückenlos, mit ReplayGain, einem Zehnband-Equalizer,
+      einem bandbegrenzten Resampler und einem optionalen Überblenden.
+    </p>
+    <p xml:lang="de">
+      Es hat 69 gegen Blitze abgesicherte Visualisierungen, zehn Designs und zwölf Themes, einen Mixer für die
+      Geräte und Anwendungen des Soundservers und einen Reiter Bluetooth zum Koppeln von Headsets.
+      Medientasten funktionieren über MPRIS. Die Texte gibt es auf Deutsch, Englisch, Polnisch und Spanisch.
+    </p>
+    <p xml:lang="de">
+      Die Visualisierungen bewegen sich mit der Musik. Wenn du oder jemand, der zuschaut, Epilepsie hat oder
+      sich unwohl fühlt, schalte die Bilder in den Einstellungen aus.
+    </p>
+    <p xml:lang="pl">
+      axross-amp odtwarza MP3, FLAC, Ogg Vorbis, Opus, AAC, ALAC, WAV i AIFF, foldery, playlisty M3U i PLS
+      oraz radio internetowe. Odtwarzanie jest bez przerw, z ReplayGain, dziesięciopasmowym korektorem,
+      resamplerem z ograniczonym pasmem i opcjonalnym przenikaniem utworów.
+    </p>
+    <p xml:lang="pl">
+      Ma 69 wizualizacji zabezpieczonych przed błyskami, dziesięć wyglądów i dwanaście motywów, mikser
+      urządzeń i aplikacji serwera dźwięku oraz kartę Bluetooth do parowania zestawów słuchawkowych.
+      Klawisze multimedialne działają przez MPRIS. Teksty są po polsku, angielsku, niemiecku i hiszpańsku.
+    </p>
+    <p xml:lang="pl">
+      Wizualizacje poruszają się w rytm muzyki. Jeśli ty lub ktoś, kto patrzy, macie padaczkę albo źle się
+      czujecie, wyłącz obrazy w ustawieniach.
+    </p>
+    <p xml:lang="es">
+      axross-amp reproduce MP3, FLAC, Ogg Vorbis, Opus, AAC, ALAC, WAV y AIFF, carpetas, listas M3U y PLS
+      y radio por internet. La reproducción es sin pausas, con ReplayGain, un ecualizador de diez bandas,
+      un remuestreador de banda limitada y un fundido cruzado opcional.
+    </p>
+    <p xml:lang="es">
+      Tiene 69 visualizaciones protegidas contra destellos, diez diseños y doce temas, un mezclador para los
+      dispositivos y aplicaciones del servidor de sonido y una pestaña Bluetooth para emparejar auriculares.
+      Las teclas multimedia funcionan mediante MPRIS. Los textos están en español, inglés, alemán y polaco.
+    </p>
+    <p xml:lang="es">
+      Las visualizaciones se mueven con la música. Si tú o alguien que mire tiene epilepsia o se siente mal,
+      desactiva las imágenes en los ajustes.
     </p>
   </description>
   <launchable type="desktop-id">io.github.c0decave.axross-amp.desktop</launchable>
@@ -48,6 +93,12 @@
     <keyword>equalizer</keyword>
     <keyword>visualizer</keyword>
     <keyword>radio</keyword>
+    <keyword xml:lang="de">Musikplayer</keyword>
+    <keyword xml:lang="de">Equalizer</keyword>
+    <keyword xml:lang="pl">odtwarzacz</keyword>
+    <keyword xml:lang="pl">korektor</keyword>
+    <keyword xml:lang="es">reproductor</keyword>
+    <keyword xml:lang="es">ecualizador</keyword>
   </keywords>
   <content_rating type="oars-1.1"/>
   <supports>

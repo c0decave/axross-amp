@@ -9,6 +9,7 @@ axross-amp \- music player with an equalizer, visualizations, a mixer and Blueto
 .RB [ \-\-foreground ]
 .RB [ \-\-debug ]
 .RB [ \-\-new\-instance ]
+.RB [ \-\-lang " " \fIde\fR|\fIen\fR|\fIpl\fR|\fIes\fR ]
 .RI [ FILE | FOLDER | PLAYLIST | URL ]...
 .br
 .B axross-amp
@@ -37,6 +38,12 @@ terminal as \fB\-\-foreground\fR does.
 .TP
 .B \-\-new\-instance
 Start another player even when one is running.
+.TP
+.BI \-\-lang " xx"
+The language of the texts: \fBde\fR, \fBen\fR, \fBpl\fR or \fBes\fR. Without
+it the setting \fIOptions\fR \(rA \fILanguage\fR, then the variable
+\fBAXROSS_LANG\fR, then the system's language decide; where that is none of the
+four, German. The log stays English.
 .TP
 .BR \-h ", " \-\-help
 Print the usage, the keys, and exit.
