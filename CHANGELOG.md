@@ -4,6 +4,21 @@ axross-amp is axross's Media Player as a program of its own, in Rust. The
 versions before 0.14.0 were not published; they are listed so the history
 reads whole.
 
+## Unreleased
+
+### Added
+- Languages: German, English, Polish, Spanish
+  - The whole window, `--help` and the command line's messages speak all four, in the informal
+    form of address. The language is the system's where it is one of the four, else German;
+    `--lang xx`, the variable `AXROSS_LANG` and *Options › Language* choose another, and a choice in
+    the window applies at once. Log files stay English.
+  - The texts are catalogs in `i18n/*.tsv` (the shared i18n kit, `kit.lock`); `scripts/kit/check_catalogs.py`
+    checks in CI that all four are complete, with the same placeholders and the plural forms Polish needs.
+  - Track titles, artists, file names, tags, stream metadata and device names stay as they are.
+  - The visualizations, designs, themes, equalizer presets and the file dialog have names in each language.
+  - README and extended README in German, Polish and Spanish; the desktop entry and the AppStream metainfo
+    in all four languages.
+
 ## 0.17.5 - 2026-12-14
 
 Logs, crash.log and thread dumps (`kill -USR1`, a watchdog for a hung window); a
