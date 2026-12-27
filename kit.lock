@@ -22,6 +22,31 @@
       "path": "src/i18n.rs",
       "from": "i18n/i18n.rs",
       "sha256": "619cf7e788fd85b315a628c0f255b25e6bd0f6df4a952d0d2514f9d6dc07fb57"
+    },
+    {
+      "path": "src/testdata/allow.txt",
+      "from": "i18n/testdata/allow.txt",
+      "sha256": "21255e096e9599a31352306552cb1449d298e1bd51740b81b3b741b3107d9e86"
+    },
+    {
+      "path": "src/testdata/de.tsv",
+      "from": "i18n/testdata/de.tsv",
+      "sha256": "72e83524f388b6012a6634770face601df46a744c87dc7c43b61c53cfd2ec297"
+    },
+    {
+      "path": "src/testdata/en.tsv",
+      "from": "i18n/testdata/en.tsv",
+      "sha256": "e8bf7800fb46e8f7070ac11d637191a524cbe56e933e1ce265adab7abf6922b2"
+    },
+    {
+      "path": "src/testdata/es.tsv",
+      "from": "i18n/testdata/es.tsv",
+      "sha256": "2c27799f32ce01d37d558fc9f77e2ada69d926314c41259a841683fb747ccd77"
+    },
+    {
+      "path": "src/testdata/pl.tsv",
+      "from": "i18n/testdata/pl.tsv",
+      "sha256": "fc404164be86e1edb0e171efc9f28c2bbc2b118415d65e811d3b97b31336e782"
     }
   ]
 }

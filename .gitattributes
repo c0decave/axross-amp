@@ -2,3 +2,4 @@ scripts/kit/** -text
 src/diag.rs -text
 i18n/*.tsv -text
 src/i18n.rs -text
+src/testdata/** -text
