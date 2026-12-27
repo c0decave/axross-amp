@@ -1,3 +1,5 @@
+**English** | [Deutsch](README-extended_de.md) | [Polski](README-extended_pl.md) | [Español](README-extended_es.md)
+
 # axross-amp - the overview
 
 The short version is the [README](../README.md). This page gives the main points of each area;

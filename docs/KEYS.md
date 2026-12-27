@@ -12,10 +12,26 @@ axross-amp https://example.org/radio.mp3
 axross-amp --foreground song.flac   # stays in the terminal (-F)
 axross-amp --new-instance           # a second player (normally a second start hands its files over)
 axross-amp --adapters               # every graphics adapter and the one the window would use
+axross-amp --lang pl                # the language of the texts: de, en, pl or es
 axross-amp --version                # its version; --help (-h) the options and keys
 ```
 
 `--self-test` and `--after-update` are the updater's own.
+
+## Language
+
+The window, `--help` and what the program prints on the command line are in German, English,
+Polish or Spanish; the log files stay English. The language is, first hit wins:
+
+1. `--lang de|en|pl|es`, or the choice in *Options › Language* (kept in the settings);
+2. the variable `AXROSS_LANG`;
+3. the system's language (`LC_ALL`, `LC_MESSAGES`, `LANG`; the preferred languages of Windows
+   and macOS);
+4. German, where none of these names one of the four.
+
+A change in *Options › Language* applies at once. The pages under `docs/` are English; the README
+and the extended README are also in [German](../README_de.md), [Polish](../README_pl.md) and
+[Spanish](../README_es.md).
 
 ## Started from a terminal
 
