@@ -39,9 +39,18 @@ impl App {
         ui.spacing_mut().item_spacing.x = k.gap;
         let can = self.can_seek();
         let playing = self.playing();
-        if design::key(ui, k.look, "⏮", "prev", "Previous", k.size, false, false)
-            .on_hover_text("Previous (P)")
-            .clicked()
+        if design::key(
+            ui,
+            k.look,
+            "⏮",
+            &t!("transport.prev_word"),
+            &t!("transport.prev"),
+            k.size,
+            false,
+            false,
+        )
+        .on_hover_text(t!("transport.prev_hint"))
+        .clicked()
         {
             self.previous();
         }
@@ -52,31 +61,40 @@ impl App {
                     k.look,
                     "↺15",
                     "−15 s",
-                    "Back 15 s",
+                    &t!("transport.back15"),
                     k.size,
                     false,
                     false,
                 )
             })
             .inner
-            .on_hover_text("Back 15 seconds (J)");
+            .on_hover_text(t!("transport.back15_hint"));
         if r.clicked() {
             self.wind(-15.0);
         }
         let (icon, word, name) = if playing {
-            ("⏸", "pause", "Pause")
+            ("⏸", t!("transport.pause_word"), t!("transport.pause"))
         } else {
-            ("▶", "play", "Play")
+            ("▶", t!("transport.play_word"), t!("transport.play"))
         };
-        if design::key(ui, k.look, icon, word, name, k.play, playing, true)
-            .on_hover_text("Play / pause (Space)")
+        if design::key(ui, k.look, icon, &word, &name, k.play, playing, true)
+            .on_hover_text(t!("transport.play_hint"))
             .clicked()
         {
             self.toggle_play();
         }
-        if design::key(ui, k.look, "⏹", "stop", "Stop", k.size, false, false)
-            .on_hover_text("Stop")
-            .clicked()
+        if design::key(
+            ui,
+            k.look,
+            "⏹",
+            &t!("transport.stop_word"),
+            &t!("transport.stop"),
+            k.size,
+            false,
+            false,
+        )
+        .on_hover_text(t!("transport.stop"))
+        .clicked()
         {
             self.stop();
         }
@@ -87,20 +105,29 @@ impl App {
                     k.look,
                     "15↻",
                     "+15 s",
-                    "Forward 15 s",
+                    &t!("transport.fwd15"),
                     k.size,
                     false,
                     false,
                 )
             })
             .inner
-            .on_hover_text("Forward 15 seconds (L)");
+            .on_hover_text(t!("transport.fwd15_hint"));
         if r.clicked() {
             self.wind(15.0);
         }
-        if design::key(ui, k.look, "⏭", "next", "Next", k.size, false, false)
-            .on_hover_text("Next (N)")
-            .clicked()
+        if design::key(
+            ui,
+            k.look,
+            "⏭",
+            &t!("transport.next_word"),
+            &t!("transport.next"),
+            k.size,
+            false,
+            false,
+        )
+        .on_hover_text(t!("transport.next_hint"))
+        .clicked()
         {
             self.next(false);
         }
@@ -118,26 +145,44 @@ impl App {
     pub(super) fn mode_keys(&mut self, ui: &mut Ui, look: KeyLook, size: egui::Vec2) {
         let shuffle = self.playlist.shuffle;
         let name = if shuffle {
-            "Shuffle: on"
+            t!("transport.shuffle_on")
         } else {
-            "Shuffle: off"
+            t!("transport.shuffle_off")
         };
-        if design::key(ui, look, "🔀", "shuf", name, size, shuffle, false)
-            .on_hover_text(name)
-            .clicked()
+        if design::key(
+            ui,
+            look,
+            "🔀",
+            &t!("transport.shuffle_word"),
+            &name,
+            size,
+            shuffle,
+            false,
+        )
+        .on_hover_text(name.as_str())
+        .clicked()
         {
             self.playlist.set_shuffle(!shuffle);
             self.dirty = true;
         }
         let (icon, name) = match self.playlist.repeat {
-            Repeat::Off => ("🔁", "Repeat: off"),
-            Repeat::All => ("🔁", "Repeat: all"),
-            Repeat::One => ("🔂", "Repeat: this track"),
+            Repeat::Off => ("🔁", t!("transport.repeat_off")),
+            Repeat::All => ("🔁", t!("transport.repeat_all")),
+            Repeat::One => ("🔂", t!("transport.repeat_one")),
         };
         let on = self.playlist.repeat != Repeat::Off;
-        if design::key(ui, look, icon, "rpt", name, size, on, false)
-            .on_hover_text(name)
-            .clicked()
+        if design::key(
+            ui,
+            look,
+            icon,
+            &t!("transport.repeat_word"),
+            &name,
+            size,
+            on,
+            false,
+        )
+        .on_hover_text(name.as_str())
+        .clicked()
         {
             self.playlist.repeat = self.playlist.repeat.next();
             self.dirty = true;
@@ -157,8 +202,8 @@ impl App {
         )
         .ui(ui, |ui| self.more_menu(ui))
         .0
-        .accessible_name("More")
-        .on_hover_text("Sleep timer, ReplayGain, track details, mixer");
+        .accessible_name(t!("volume.more"))
+        .on_hover_text(t!("volume.more_hint"));
         let icon = if self.muted || self.volume == 0 {
             "🔇"
         } else {
@@ -170,15 +215,15 @@ impl App {
                     .frame(false)
                     .min_size(vec2(24.0, 24.0)),
             )
-            .accessible_name("Mute")
-            .on_hover_text("Mute (M)")
+            .accessible_name(t!("volume.mute"))
+            .on_hover_text(t!("volume.mute_hint"))
             .clicked()
         {
             self.set_muted(!self.muted);
         }
         let mut volume = self.volume;
         let response = match knob {
-            Some(side) => design::knob(ui, &mut volume, "Volume", side),
+            Some(side) => design::knob(ui, &mut volume, &t!("volume.name"), side),
             None => {
                 ui.spacing_mut().slider_width = slider;
                 ui.add(
@@ -188,8 +233,8 @@ impl App {
                 )
             }
         }
-        .accessible_name("Volume")
-        .on_hover_text(format!("Volume {volume} % (↑/↓, +/-, the wheel)"));
+        .accessible_name(t!("volume.name"))
+        .on_hover_text(t!("volume.hint", volume = volume));
         if response.changed() {
             self.set_volume(volume);
         }
@@ -253,7 +298,7 @@ impl App {
         let pos = self.seek_drag.unwrap_or(self.shown_position());
         match self.duration {
             Some(total) if total > 0.0 => format!("{} / {}", clock(pos), clock(total)),
-            _ if self.current_is_stream() => format!("{} / live", clock(pos)),
+            _ if self.current_is_stream() => t!("times.live", pos = clock(pos)),
             _ => format!("{} / --:--", clock(pos)),
         }
     }
@@ -790,7 +835,13 @@ impl App {
         let width = vfd_rect.width() - 20.0;
         // (the readout said as a whole; under the tooltips of its words)
         let readout = ui.interact(vfd_rect, ui.scope_id().with("vfd"), Sense::hover());
-        let said = format!("{title} {by}, track {track}, {times}");
+        let said = t!(
+            "rack.said",
+            title = title.as_str(),
+            by = by.as_str(),
+            track = track,
+            times = times.as_str()
+        );
         readout
             .widget_info(|| egui::WidgetInfo::labeled(egui::accesskit::Role::Label, true, &said));
         let (left, bottom) = (vfd_rect.left() + 10.0, vfd_rect.bottom() - 3.0);
@@ -1184,13 +1235,13 @@ impl App {
         // and the playlist (or the equalizer) at the strip's right
         let rest = ui.available_rect_before_wrap();
         let title = if self.eq_page {
-            "Equalizer"
+            t!("retro.equalizer")
         } else {
-            "Playlist"
+            t!("retro.playlist")
         };
         let panel = if docked {
             let pic = Rect::from_min_max(pos2(x0, rest.top()), pos2(x0 + width, rest.bottom()));
-            retro_window(ui, pic, "Visualization", t);
+            retro_window(ui, pic, &t!("retro.visualization"), t);
             let inside = Rect::from_min_max(pic.min + vec2(6.0, 24.0), pic.max - vec2(6.0, 6.0));
             self.visual_in(ui, inside);
             sunken(ui.painter(), inside, t);
@@ -1201,7 +1252,7 @@ impl App {
         } else {
             Rect::from_min_max(pos2(x0, rest.top()), pos2(x0 + width, rest.bottom()))
         };
-        retro_window(ui, panel, title, t);
+        retro_window(ui, panel, &title, t);
         child(
             ui,
             egui::UiBuilder::new().max_rect(Rect::from_min_max(
@@ -1476,7 +1527,7 @@ impl App {
         let (title, by) = self.now_playing_text();
         let lines = if compact { 2.0 } else { 4.0 };
         let (bx, _) = ui.allocate_exact_size(vec2(w, 26.0 + lines * 17.0), Sense::hover());
-        tui_box(ui.painter(), bx, "now playing", t);
+        tui_box(ui.painter(), bx, &t!("terminal.now_playing"), t);
         // (under the box's name on its top edge - the first line ran into it)
         child(
             ui,
@@ -1520,7 +1571,7 @@ impl App {
             self.terminal_keys(ui, w);
             let band = (ui.available_height() - 24.0).max(30.0);
             let (bx, _) = ui.allocate_exact_size(vec2(w, band + 20.0), Sense::hover());
-            tui_box(ui.painter(), bx, crate::viz::name(self.mode), t);
+            tui_box(ui.painter(), bx, &crate::viz::label(self.mode), t);
             self.visual_in(ui, bx.shrink2(vec2(8.0, 10.0)));
             return;
         }
@@ -1533,7 +1584,7 @@ impl App {
             (all * 0.3).clamp(100.0, 420.0)
         };
         let (bx, _) = ui.allocate_exact_size(vec2(w, band + 20.0), Sense::hover());
-        tui_box(ui.painter(), bx, crate::viz::name(self.mode), t);
+        tui_box(ui.painter(), bx, &crate::viz::label(self.mode), t);
         self.visual_in(ui, bx.shrink2(vec2(8.0, 10.0)));
         self.terminal_keys(ui, w);
         self.terminal_list(ui);
@@ -1565,13 +1616,18 @@ impl App {
                 self.ascii_volume(ui);
                 ui.add(
                     egui::Button::new(
-                        RichText::new(if self.muted { "[MUTED]" } else { "[MUTE]" }).monospace(),
+                        RichText::new(if self.muted {
+                            t!("terminal.muted")
+                        } else {
+                            t!("terminal.mute")
+                        })
+                        .monospace(),
                     )
                     .frame(false)
                     .min_size(vec2(24.0, 24.0)),
                 )
-                .accessible_name("Mute")
-                .on_hover_text("Mute (M)")
+                .accessible_name(t!("volume.mute"))
+                .on_hover_text(t!("volume.mute_hint"))
                 .clicked()
                 .then(|| self.set_muted(!self.muted));
                 egui::containers::menu::MenuButton::from_button(
@@ -1581,13 +1637,13 @@ impl App {
                 )
                 .ui(ui, |ui| self.more_menu(ui))
                 .0
-                .accessible_name("More");
+                .accessible_name(t!("volume.more"));
             });
             ui.min_rect()
         });
         let bx = Rect::from_min_size(top, vec2(w, used.height() + 22.0));
         ui.allocate_rect(bx, Sense::hover());
-        tui_box(ui.painter(), bx, "keys", t);
+        tui_box(ui.painter(), bx, &t!("terminal.keys"), t);
     }
 
     /// The terminal's playlist (or equalizer) box: what is left.
@@ -1597,10 +1653,10 @@ impl App {
         tui_box(
             ui.painter(),
             rest,
-            if self.eq_page {
-                "equalizer"
+            &if self.eq_page {
+                t!("terminal.equalizer")
             } else {
-                "playlist"
+                t!("terminal.playlist")
             },
             t,
         );
@@ -2199,8 +2255,8 @@ impl App {
             );
         }
         response.widget_info(|| {
-            let mut info = egui::WidgetInfo::slider(seekable, pos, "Position");
-            info.label = Some("Position".into());
+            let mut info = egui::WidgetInfo::slider(seekable, pos, t!("player.position"));
+            info.label = Some(t!("player.position"));
             info
         });
         if seekable && total > 0.0 {
@@ -2234,7 +2290,7 @@ impl App {
                 }
             }
         }
-        response.on_hover_text("Seek: click or drag the bar, ←/→ (focused), J/L (15 s)");
+        response.on_hover_text(t!("player.seek_bar_hint"));
     }
 
     /// The volume as a bar of characters, `vol [||||||....]`, a slider.
@@ -2265,8 +2321,8 @@ impl App {
         }
         let v = self.volume as f64;
         response.widget_info(|| {
-            let mut info = egui::WidgetInfo::slider(true, v, "Volume");
-            info.label = Some("Volume".into());
+            let mut info = egui::WidgetInfo::slider(true, v, t!("volume.name"));
+            info.label = Some(t!("volume.name"));
             info
         });
         let cell = rect.width() / 20.0;
@@ -2298,7 +2354,7 @@ impl App {
         if notches != 0 {
             self.set_volume((self.volume as i32 + 5 * notches).clamp(0, 100) as u32);
         }
-        response.on_hover_text("Volume (↑/↓ focused, the wheel)");
+        response.on_hover_text(t!("volume.bar_hint"));
     }
 }
 

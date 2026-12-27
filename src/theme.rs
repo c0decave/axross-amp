@@ -73,6 +73,18 @@ pub struct Theme {
     pub disabled_alpha: f32,
 }
 
+impl Theme {
+    /// The theme's name in the language in use.
+    pub fn label(&self) -> String {
+        t!(format!("theme.{}.name", self.key).as_str())
+    }
+
+    /// The line on its character in the language in use.
+    pub fn description(&self) -> String {
+        t!(format!("theme.{}.character", self.key).as_str())
+    }
+}
+
 const fn rgb(hex: u32) -> Color32 {
     Color32::from_rgb((hex >> 16) as u8, (hex >> 8) as u8, hex as u8)
 }

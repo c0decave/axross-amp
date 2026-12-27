@@ -11,7 +11,7 @@ use crate::viz::{self, VizState};
 use egui::{
     Align, Color32, CornerRadius, Key, Layout, RichText, Sense, Stroke, TextureHandle, Ui, vec2,
 };
-use egui_file_dialog::FileDialog;
+use egui_file_dialog::{FileDialog, FileDialogLabels};
 use std::path::PathBuf;
 use std::sync::atomic::AtomicBool;
 use std::sync::{Arc, Mutex};
@@ -399,6 +399,11 @@ pub struct App {
     seek_asked: Option<(f64, Instant)>,
     output: String,
     status: String,
+    /// The status line as said about a track being opened (or failing to):
+    /// it is cleared when the track has loaded - unless it says a track was
+    /// skipped (compared as said, whatever the language).
+    open_note: String,
+    skipped_note: String,
     /// The status line as it was last seen and since when (a message goes
     /// after a while).
     status_seen: (String, Instant),
@@ -679,7 +684,7 @@ fn with_albums(tracks: &[Track], rows: &[usize]) -> Vec<Entry> {
             let artist = match artists.len() {
                 0 => String::new(),
                 1 => artists.iter().next().unwrap().to_string(),
-                _ => "Various artists".to_owned(),
+                _ => t!("album.various"),
             };
             out.push(Entry::Album(AlbumHead {
                 album: first.album.clone(),
@@ -771,6 +776,9 @@ pub struct Setup {
     /// coming is a change of the window, and the window's changes wait
     /// their turn).
     pub stand_in_covers: bool,
+    /// The language to load before the window is made (tests; the player's
+    /// main has chosen its own already: `None`).
+    pub language: Option<crate::i18n::Lang>,
 }
 
 impl Default for Setup {
@@ -781,6 +789,7 @@ impl Default for Setup {
             desktop_bus: None,
             headless_audio: false,
             stand_in_covers: true,
+            language: None,
         }
     }
 }
@@ -792,6 +801,9 @@ impl App {
 
     /// The app with its state in `setup.config_dir`.
     pub fn with_setup(cc: &eframe::CreationContext<'_>, args: Vec<String>, setup: Setup) -> Self {
+        if let Some(language) = setup.language {
+            crate::i18n::load(crate::CATALOGS, language);
+        }
         style(&cc.egui_ctx);
         // (egui's own Quit keys off: Ctrl+Q - with Shift or Alt as well -
         // closed the window there, past the player's question and its
@@ -996,17 +1008,12 @@ impl App {
             seek_asked: None,
             output: String::new(),
             status: String::new(),
+            open_note: String::new(),
+            skipped_note: String::new(),
             status_seen: (String::new(), Instant::now()),
             url: String::new(),
             url_open: false,
-            dialog: FileDialog::new()
-                .title("Open")
-                .add_file_filter_extensions("Audio and playlists", {
-                    let mut e: Vec<&'static str> = playlist::AUDIO_EXTENSIONS.to_vec();
-                    e.extend(playlist::PLAYLIST_EXTENSIONS);
-                    e
-                })
-                .default_file_filter("Audio and playlists"),
+            dialog: new_dialog(),
             picking: Picking::Nothing,
             selected: None,
             chosen: Vec::new(),
@@ -1248,10 +1255,7 @@ impl App {
                 crate::mixer::Status::Starting => (false, None),
                 crate::mixer::Status::Unavailable(why) => (
                     false,
-                    Some(format!(
-                        "No silent stream is held: the sound server cannot be asked which \
-                         output this device is ({why}), and the player holds none on a guess."
-                    )),
+                    Some(t!("bluetooth.hold.no_server", why = why.as_str())),
                 ),
                 crate::mixer::Status::Ready => {
                     let hold = crate::bluetooth_keep::holds(
@@ -1262,21 +1266,16 @@ impl App {
                     );
                     let note = (!hold).then(|| {
                         if self.output_choice.is_empty() {
-                            format!(
-                                "The player plays on the default output, and that is another \
-                                 device ({}): no silent stream keeps this one from going idle. \
-                                 Make it the default output, or use \"Use as audio output\".",
-                                if sound.default_sink.is_empty() {
-                                    "none"
+                            t!(
+                                "bluetooth.hold.other_default",
+                                sink = if sound.default_sink.is_empty() {
+                                    t!("bluetooth.hold.none_name")
                                 } else {
-                                    sound.default_sink.as_str()
+                                    sound.default_sink.clone()
                                 }
                             )
                         } else {
-                            "The player plays on another output (or this device's is not \
-                             there yet): no silent stream keeps this device from going idle. \
-                             \"Use as audio output\" does."
-                                .to_owned()
+                            t!("bluetooth.hold.other_output")
                         }
                     });
                     (hold, note)
@@ -1317,14 +1316,7 @@ impl App {
     #[cfg(not(target_os = "linux"))]
     fn bluetooth_tab(&mut self, ui: &mut Ui) {
         ui.label(RichText::new("Bluetooth").strong().size(16.0));
-        ui.label(
-            RichText::new(
-                "Bluetooth devices are connected here through BlueZ, the Linux Bluetooth \
-                 service. On this system, pair and connect them in the system's settings; \
-                 they then appear as outputs in the Mixer tab.",
-            )
-            .color(th().muted),
-        );
+        ui.label(RichText::new(t!("bluetooth.not_here")).color(th().muted));
     }
 
     /// The Bluetooth page (tests).
@@ -1360,12 +1352,13 @@ impl App {
                 ui.horizontal(|ui| {
                     ui.add(
                         egui::Label::new(
-                            RichText::new(format!("⚠ No sound – {why}")).color(th().warn),
+                            RichText::new(t!("banner.no_sound", why = why.as_str()))
+                                .color(th().warn),
                         )
                         .wrap(),
                     );
                     ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
-                        if ui.button("Retry").clicked() {
+                        if ui.button(t!("banner.retry")).clicked() {
                             self.engine.send(Command::Output(
                                 (!self.output_choice.is_empty())
                                     .then(|| self.output_choice.clone()),
@@ -1495,7 +1488,7 @@ impl App {
                 ctx.request_repaint();
             });
         if let Err(e) = spawned {
-            self.status = format!("Cannot add: {e}");
+            self.status = t!("status.add_failed", why = e.to_string());
             return;
         }
         self.adding.push_back(Adding { rx, then, found: 0 });
@@ -1520,7 +1513,7 @@ impl App {
                 }
             }
             let Some(collected) = done else {
-                self.status = format!("Adding… {} tracks found", job.found);
+                self.status = t!("status.adding", count = job.found);
                 return;
             };
             let then = job.then;
@@ -1558,24 +1551,22 @@ impl App {
         let count = self.playlist.add_tracks(fresh);
         self.scanner.scan(&self.playlist.tracks[first..]);
         let mut status = match (count, collected.skipped.len()) {
-            (0, 0) if offered == 0 => "Nothing to add.".to_owned(),
+            (0, 0) if offered == 0 => t!("status.nothing_to_add"),
             (0, 0) => String::new(),
-            (n, 0) => format!("{n} added"),
-            (n, s) => format!("{n} added, {s} skipped (not audio)"),
+            (n, 0) => t!("status.added", n = n),
+            (n, s) => t!("status.added_skipped", n = n, skipped = s),
         };
         if again > 0 {
             if !status.is_empty() {
                 status.push_str("; ");
             }
-            status.push_str(&format!(
-                "{again} already in the playlist (not added again)"
-            ));
+            status.push_str(&t!("status.already_in_playlist", n = again));
         }
         if collected.truncated || count + again < offered {
-            status.push_str(&format!(
-                "; the playlist holds at most {} tracks - the rest was left out",
-                crate::state::MAX_TRACKS
-            ));
+            if !status.is_empty() {
+                status.push_str("; ");
+            }
+            status.push_str(&t!("status.playlist_full", max = crate::state::MAX_TRACKS));
         }
         self.status = status;
         self.dirty = true;
@@ -1614,7 +1605,7 @@ impl App {
         self.playlist.replace(tracks, current);
         self.select(None);
         self.dirty = true;
-        self.status = format!("Undone: the playlist has its {n} tracks again.");
+        self.status = t!("status.undone", count = n);
     }
 
     /// Titles and lengths the scanner read: into the tracks that lack them.
@@ -1671,7 +1662,8 @@ impl App {
         self.notice.clear();
         self.duration = (track.duration_ms > 0).then(|| track.duration_ms as f64 / 1000.0);
         if playlist::is_stream(&track.path) {
-            self.status = format!("Connecting to {}…", host_of(&track.path));
+            self.status = t!("status.connecting", host = host_of(&track.path));
+            self.open_note = self.status.clone();
         }
         self.engine.send(Command::Load {
             path: track.path,
@@ -1804,10 +1796,8 @@ impl App {
         self.info = info;
         // what was said about opening it is over (a note about a track
         // skipped on the way, or about what was added, stays)
-        let skipped = self.automatic && self.status.ends_with("skipped.");
-        if !skipped
-            && (self.status.starts_with("Connecting to ") || self.status.starts_with("Cannot play"))
-        {
+        let skipped = self.automatic && self.status == self.skipped_note;
+        if !skipped && self.status == self.open_note {
             self.status.clear();
         }
         self.dirty = true;
@@ -2060,7 +2050,7 @@ impl App {
         if left.is_zero() {
             self.engine.send(Command::Pause);
             self.set_sleep(None);
-            self.status = "The sleep timer paused the music.".into();
+            self.status = t!("status.sleep_paused");
             return;
         }
         let fade = (left.as_secs_f32() / SLEEP_FADE.as_secs_f32()).min(1.0);
@@ -2077,24 +2067,27 @@ impl App {
     /// The timer's words beside the controls ("Sleep: 15 min").
     fn sleep_label(&self) -> Option<String> {
         match self.sleep? {
-            Sleep::EndOfTrack => Some("Sleep: end of track".into()),
+            Sleep::EndOfTrack => Some(t!("sleep.label_end")),
             Sleep::At(at) => {
                 let secs = at.saturating_duration_since(Instant::now()).as_secs();
-                Some(format!("Sleep: {} min", secs.div_ceil(60).max(1)))
+                Some(t!("sleep.label_min", min = secs.div_ceil(60).max(1)))
             }
         }
     }
 
     /// The "⋯" menu: the sleep timer, ReplayGain, the track's details, the mixer.
     fn more_menu(&mut self, ui: &mut Ui) {
-        ui.menu_button("Sleep timer", |ui| {
+        ui.menu_button(t!("menu.more.sleep"), |ui| {
             let now = self.sleep;
-            if ui.radio(now.is_none(), "Off").clicked() {
+            if ui.radio(now.is_none(), t!("menu.more.sleep_off")).clicked() {
                 self.set_sleep(None);
                 ui.close();
             }
             for minutes in [15u64, 30, 45, 60, 90] {
-                if ui.radio(false, format!("{minutes} minutes")).clicked() {
+                if ui
+                    .radio(false, t!("menu.more.sleep_minutes", n = minutes))
+                    .clicked()
+                {
                     self.set_sleep(Some(Sleep::At(
                         Instant::now() + Duration::from_secs(minutes * 60),
                     )));
@@ -2102,34 +2095,32 @@ impl App {
                 }
             }
             if ui
-                .radio(now == Some(Sleep::EndOfTrack), "At the end of the track")
+                .radio(now == Some(Sleep::EndOfTrack), t!("menu.more.sleep_end"))
                 .clicked()
             {
                 self.set_sleep(Some(Sleep::EndOfTrack));
                 ui.close();
             }
         });
-        ui.menu_button("Crossfade", |ui| {
+        ui.menu_button(t!("menu.more.crossfade"), |ui| {
             let mut secs = self.amp.crossfade;
             ui.add(
                 egui::Slider::new(&mut secs, 0.0..=12.0)
                     .step_by(0.5)
-                    .text("seconds")
+                    .text(t!("menu.more.crossfade_seconds"))
                     .custom_formatter(|v, _| {
                         if v == 0.0 {
-                            "off".into()
+                            t!("menu.more.crossfade_off")
                         } else {
                             format!("{v:.1}")
                         }
                     }),
             )
-            .accessible_name("Crossfade seconds");
+            .accessible_name(t!("menu.more.crossfade_name"));
             ui.label(
-                RichText::new(
-                    "A track fades into the next - never inside an album, which plays gapless.",
-                )
-                .small()
-                .color(th().muted),
+                RichText::new(t!("menu.more.crossfade_note"))
+                    .small()
+                    .color(th().muted),
             );
             if secs != self.amp.crossfade {
                 self.amp.crossfade = secs;
@@ -2137,19 +2128,23 @@ impl App {
                 self.engine.send(Command::Crossfade(secs));
             }
             if ui
-                .checkbox(&mut self.amp.fade_on_skip, "Fade when changing track (1 s)")
+                .checkbox(&mut self.amp.fade_on_skip, t!("menu.more.fade_on_skip"))
                 .changed()
             {
                 self.amp_dirty = true;
                 self.engine.send(Command::FadeOnSkip(self.amp.fade_on_skip));
             }
         });
-        ui.menu_button("Loudness target", |ui| {
+        ui.menu_button(t!("menu.more.loudness"), |ui| {
             for (target, name) in state::LOUDNESS_TARGETS {
                 if ui
                     .radio(
                         self.amp.loudness_target == target,
-                        format!("{target:.0} LUFS - {name}"),
+                        t!(
+                            "menu.more.loudness_item",
+                            target = format!("{target:.0}"),
+                            name = loudness_name(name)
+                        ),
                     )
                     .clicked()
                 {
@@ -2159,27 +2154,27 @@ impl App {
                 }
             }
         });
-        ui.menu_button("ReplayGain", |ui| {
+        ui.menu_button(t!("menu.more.replaygain"), |ui| {
             let mut amp = self.amp.clone();
             for (key, name) in [
-                ("off", "Off"),
-                ("track", "Track gain"),
-                ("album", "Album gain"),
+                ("off", t!("menu.more.rg_off")),
+                ("track", t!("menu.more.rg_track")),
+                ("album", t!("menu.more.rg_album")),
             ] {
                 ui.radio_value(&mut amp.replay_gain, key.to_owned(), name);
             }
             ui.add(
                 egui::Slider::new(&mut amp.untagged_db, -15.0..=0.0)
                     .step_by(0.5)
-                    .text("Without tags dB"),
+                    .text(t!("menu.more.rg_untagged")),
             );
             ui.add(
                 egui::Slider::new(&mut amp.preamp_db, -15.0..=15.0)
                     .step_by(0.5)
-                    .text("Pre-amp dB"),
+                    .text(t!("menu.more.rg_preamp")),
             );
             ui.label(
-                RichText::new("Levels tracks by their ReplayGain tags (a moment later: what is decoded ahead plays as it was).")
+                RichText::new(t!("menu.more.rg_note"))
                     .small()
                     .color(th().muted),
             );
@@ -2193,7 +2188,7 @@ impl App {
         if ui
             .add_enabled(
                 self.playlist.current.is_some(),
-                egui::Button::new("Track details…"),
+                egui::Button::new(t!("menu.more.details")),
             )
             .clicked()
         {
@@ -2202,7 +2197,7 @@ impl App {
             }
             ui.close();
         }
-        if ui.button("Audio mixer…").clicked() {
+        if ui.button(t!("menu.more.mixer")).clicked() {
             self.layout(ui.ctx(), Change::Tab(Tab::Mixer));
             ui.close();
         }
@@ -2259,7 +2254,7 @@ impl App {
             .corner_radius(CornerRadius::same(12))
             .fill(viz::mix(th().surface, self.accent, 0.08))
             .inner_margin(14.0);
-        egui::Window::new("Track details")
+        egui::Window::new(t!("details.title"))
             .frame(card)
             .open(&mut open)
             .collapsible(false)
@@ -2269,46 +2264,50 @@ impl App {
             .default_pos(ctx.content_rect().center_top() + vec2(0.0, 90.0))
             .show(ctx, |ui| {
                 let mut rows: Vec<(String, String)> =
-                    vec![("Location".into(), details.path.clone())];
+                    vec![(t!("details.location"), details.path.clone())];
                 match &info {
                     None if details.stream && playing_this => {}
-                    None if details.stream => rows.push((
-                        "".into(),
-                        "A stream: its details come when it plays.".into(),
-                    )),
-                    None => rows.push(("".into(), "Reading…".into())),
-                    Some(Err(why)) => rows.push(("Cannot read it".into(), why.clone())),
+                    None if details.stream => rows.push(("".into(), t!("details.stream_later"))),
+                    None => rows.push(("".into(), t!("details.reading"))),
+                    Some(Err(why)) => rows.push((t!("details.cannot_read"), why.clone())),
                     Some(Ok(i)) => {
                         let mut put = |k: &str, v: String| {
                             if !v.is_empty() {
                                 rows.push((k.into(), v));
                             }
                         };
-                        put("Title", i.title.clone());
-                        put("Artist", i.artist.clone());
-                        put("Album", i.album.clone());
-                        put("Album artist", i.album_artist.clone());
+                        put(&t!("details.title_field"), i.title.clone());
+                        put(&t!("details.artist"), i.artist.clone());
+                        put(&t!("details.album"), i.album.clone());
+                        put(&t!("details.album_artist"), i.album_artist.clone());
                         put(
-                            "Track",
+                            &t!("details.track"),
                             i.track_number.map(|n| n.to_string()).unwrap_or_default(),
                         );
-                        put("Date", i.date.clone());
-                        put("Genre", i.genre.clone());
-                        put("Station", i.station.clone());
-                        put("Station's genre", i.station_genre.clone());
-                        put("Length", i.duration.map(clock).unwrap_or_default());
+                        put(&t!("details.date"), i.date.clone());
+                        put(&t!("details.genre"), i.genre.clone());
+                        put(&t!("details.station"), i.station.clone());
+                        put(&t!("details.station_genre"), i.station_genre.clone());
+                        put(
+                            &t!("details.length"),
+                            i.duration.map(clock).unwrap_or_default(),
+                        );
                         let mut format = format_line(&i.codec, i.rate, i.channels, i.bits);
                         if let Some(kbps) = i.bitrate {
-                            format.push_str(&format!(", {kbps} kbit/s"));
+                            format.push_str(&format!(", {}", t!("details.kbit", kbps = kbps)));
                         }
-                        put("Format", format);
+                        put(&t!("details.format"), format);
                         let gain = |g: Option<f32>, p: Option<f32>| match (g, p) {
-                            (Some(g), Some(p)) => format!("{g:+.2} dB, peak {p:.3}"),
-                            (Some(g), None) => format!("{g:+.2} dB"),
+                            (Some(g), Some(p)) => t!(
+                                "details.gain_peak",
+                                gain = format!("{g:+.2}"),
+                                peak = format!("{p:.3}")
+                            ),
+                            (Some(g), None) => t!("details.gain", gain = format!("{g:+.2}")),
                             _ => String::new(),
                         };
-                        put("ReplayGain (track)", gain(i.track_gain, i.track_peak));
-                        put("ReplayGain (album)", gain(i.album_gain, i.album_peak));
+                        put(&t!("details.rg_track"), gain(i.track_gain, i.track_peak));
+                        put(&t!("details.rg_album"), gain(i.album_gain, i.album_peak));
                         if !i.tags.is_empty() {
                             rows.push(("".into(), "".into()));
                             for (k, v) in &i.tags {
@@ -2318,7 +2317,7 @@ impl App {
                     }
                 }
                 if details.stream && playing_this && !self.stream_title.is_empty() {
-                    rows.insert(1, ("Playing".into(), self.stream_title.clone()));
+                    rows.insert(1, (t!("details.playing"), self.stream_title.clone()));
                 }
                 egui::ScrollArea::vertical()
                     .max_height(420.0)
@@ -2391,7 +2390,7 @@ impl App {
             }
             None => {
                 self.stop();
-                self.status = "End of the playlist".into();
+                self.status = t!("status.end_of_playlist");
             }
         }
     }
@@ -2487,16 +2486,14 @@ impl App {
                     if self.sleep == Some(Sleep::EndOfTrack) {
                         self.set_sleep(None);
                         self.stop();
-                        self.status =
-                            "The sleep timer stopped the music at the end of the track.".into();
+                        self.status = t!("status.sleep_stopped");
                     }
                 }
                 Event::Ended { generation } if generation == self.generation => {
                     if self.sleep == Some(Sleep::EndOfTrack) {
                         self.set_sleep(None);
                         self.stop();
-                        self.status =
-                            "The sleep timer stopped the music at the end of the track.".into();
+                        self.status = t!("status.sleep_stopped");
                     } else {
                         self.next(true);
                     }
@@ -2527,14 +2524,28 @@ impl App {
                     self.failures += 1;
                     // playing on its own: the next one - unless every track failed in a row
                     if self.automatic && self.failures < self.playlist.tracks.len() {
-                        self.status = format!("Cannot play {name}: {message} – skipped.");
+                        self.status = t!(
+                            "status.cannot_play_skipped",
+                            name = name.as_str(),
+                            message = message.as_str()
+                        );
+                        self.skipped_note = self.status.clone();
+                        self.open_note = self.status.clone();
                         self.next(true);
                     } else if self.automatic {
-                        self.status = format!(
-                            "Cannot play {name}: {message}. No track in the list could be played."
+                        self.status = t!(
+                            "status.cannot_play_none",
+                            name = name.as_str(),
+                            message = message.as_str()
                         );
+                        self.open_note = self.status.clone();
                     } else {
-                        self.status = format!("Cannot play {name}: {message}");
+                        self.status = t!(
+                            "status.cannot_play",
+                            name = name.as_str(),
+                            message = message.as_str()
+                        );
+                        self.open_note = self.status.clone();
                     }
                 }
                 _ => {}
@@ -2622,7 +2633,7 @@ impl App {
             self.select(None);
             self.queued = None;
             self.scanner.scan(&self.playlist.tracks);
-            self.status = "The playlist was changed by another program: taken over.".into();
+            self.status = t!("status.playlist_taken_over");
         }
         if let Some(v) = kept.get("volume").and_then(Value::as_u64) {
             self.set_volume(v.min(100) as u32);
@@ -2930,11 +2941,7 @@ impl App {
             self.chosen = if kept.len() > 1 { kept } else { Vec::new() };
         }
         self.dirty = true;
-        self.status = format!(
-            "{} removed - Ctrl+Z brings {} back.",
-            gone.len(),
-            if gone.len() == 1 { "it" } else { "them" }
-        );
+        self.status = t!("status.removed", count = gone.len());
     }
 
     /// The selected track one place up or down in the list.
@@ -3029,7 +3036,7 @@ impl App {
     pub fn show_on(&mut self, connector: &str, with_sound: bool) -> Result<(), String> {
         let monitors = self.monitors();
         let Some(monitor) = monitors.iter().find(|m| m.connector == connector).cloned() else {
-            return Err(format!("{connector} is not connected"));
+            return Err(t!("display.not_connected", connector = connector));
         };
         if self.external.is_some() {
             self.close_display(None);
@@ -3042,7 +3049,7 @@ impl App {
             told: String::new(),
             told_at: f64::NEG_INFINITY,
         };
-        let mut said = format!("Showing the pictures on {}", monitor.label());
+        let mut said = t!("display.showing", label = monitor.label());
         if with_sound {
             if monitor.can_play() {
                 // (where the sound was, kept before anything moves it - and
@@ -3067,11 +3074,12 @@ impl App {
                         wake.request_repaint();
                     });
                 external.moving = Some(rx);
-                said.push_str(" - moving the sound there…");
+                said = t!("display.moving_sound", said = said.as_str());
             } else {
-                said = format!(
-                    "{said} - the sound stays here: {} carries no sound",
-                    monitor.connector
+                said = t!(
+                    "display.sound_stays",
+                    said = said.as_str(),
+                    connector = monitor.connector.as_str()
                 );
             }
         }
@@ -3110,7 +3118,7 @@ impl App {
             self.amp.display_open = false;
             self.amp_dirty = true;
         }
-        self.notice = why.unwrap_or_else(|| "The pictures are back here".into());
+        self.notice = why.unwrap_or_else(|| t!("display.back_here"));
     }
 
     /// The sound back where it was before a display view took it: the
@@ -3183,7 +3191,7 @@ impl App {
                 let _ = moved.switched;
                 self.amp_dirty = true;
                 self.apply(crate::mixer_ui::PlayerChange::Output(moved.sink));
-                self.notice = format!("Showing the pictures on {label}, with the sound");
+                self.notice = t!("display.showing_with_sound", label = label.as_str());
             }
             Err(why) => {
                 // (nothing moved: nothing to put back)
@@ -3191,8 +3199,11 @@ impl App {
                     self.amp.display_restore_output = None;
                     self.amp_dirty = true;
                 }
-                self.notice =
-                    format!("Showing the pictures on {label} - the sound stays here: {why}");
+                self.notice = t!(
+                    "display.showing_sound_stays",
+                    label = label.as_str(),
+                    why = why.as_str()
+                );
             }
         }
     }
@@ -3213,9 +3224,7 @@ impl App {
             && !monitors.iter().any(|m| m.connector == e.monitor.connector)
         {
             let what = e.monitor.connector.clone();
-            self.close_display(Some(format!(
-                "{what} was disconnected: the pictures are back here"
-            )));
+            self.close_display(Some(t!("display.disconnected", what = what.as_str())));
         }
         if self.reopen_display && !monitors.is_empty() {
             self.reopen_display = false;
@@ -3253,20 +3262,17 @@ impl App {
         }
         let monitors = self.monitors();
         if monitors.is_empty() {
-            ui.label(RichText::new("No other display is known here").color(th().muted));
+            ui.label(RichText::new(t!("display.none_known")).color(th().muted));
         }
         let mut sound = self.amp.display_sound;
-        if ui
-            .checkbox(&mut sound, "With the sound (HDMI, DisplayPort)")
-            .changed()
-        {
+        if ui.checkbox(&mut sound, t!("display.with_sound")).changed() {
             self.amp.display_sound = sound;
             self.amp_dirty = true;
         }
         for m in &monitors {
             let shown = self.display_shown() == Some(m.connector.as_str());
             let label = if m.primary {
-                format!("{} - this window's", m.label())
+                t!("display.this_window", label = m.label())
             } else {
                 m.label()
             };
@@ -3279,7 +3285,7 @@ impl App {
         }
         if self.external.is_some() {
             ui.separator();
-            if ui.button("Bring the pictures back (D)").clicked() {
+            if ui.button(t!("display.bring_back")).clicked() {
                 self.close_display(None);
                 ui.close();
             }
@@ -3295,7 +3301,10 @@ impl App {
         };
         let monitor = e.monitor.clone();
         let mut builder = egui::ViewportBuilder::default()
-            .with_title(format!("axross-amp - {}", monitor.connector))
+            .with_title(t!(
+                "window.title_display",
+                connector = monitor.connector.as_str()
+            ))
             .with_icon(crate::icon::window_icon())
             .with_decorations(false)
             .with_fullscreen(true);
@@ -3359,7 +3368,7 @@ impl App {
     /// then - or closed - the picture is back in the main window.
     fn detached_view(&mut self, ctx: &egui::Context) {
         let builder = egui::ViewportBuilder::default()
-            .with_title("axross-amp - Visualization")
+            .with_title(t!("window.title_picture"))
             .with_icon(crate::icon::window_icon())
             .with_inner_size(vec2(640.0, 360.0))
             .with_min_inner_size(vec2(160.0, 90.0));
@@ -3374,8 +3383,8 @@ impl App {
                 self.side_window_quit(ctx);
                 // (Escape closes an open menu first, then full screen, then
                 // the window)
-                let escape = ctx.input(|i| first_press(i, Key::Escape))
-                    && !egui::Popup::is_any_open(ctx);
+                let escape =
+                    ctx.input(|i| first_press(i, Key::Escape)) && !egui::Popup::is_any_open(ctx);
                 if ctx.input(|i| i.viewport().close_requested()) {
                     close = true;
                 } else if escape {
@@ -3396,12 +3405,12 @@ impl App {
                     .show(ctx, |ui| {
                         let rect = ui.max_rect();
                         let (_, response) = ui.allocate_exact_size(rect.size(), Sense::click());
-                        let name = viz::name(self.mode);
+                        let name = viz::label(self.mode);
                         response.widget_info(|| {
                             egui::WidgetInfo::labeled(
                                 egui::accesskit::Role::Image,
                                 true,
-                                format!("Visualization: {name}"),
+                                t!("picture.accessible", name = name.as_str()),
                             )
                         });
                         let hover = ui.input(|i| i.pointer.hover_pos());
@@ -3422,12 +3431,12 @@ impl App {
                                 self.detached_click = None;
                                 self.step_face(ui.ctx(), false);
                             } else {
-                                ui.ctx().request_repaint_after(Duration::from_secs_f64(wait));
+                                ui.ctx()
+                                    .request_repaint_after(Duration::from_secs_f64(wait));
                             }
                         }
-                        let response = response.on_hover_text(format!(
-                            "{name} - click: next face, double-click (or F11): full screen, right click: faces and options"
-                        ));
+                        let response = response
+                            .on_hover_text(t!("picture.hover_detached", name = name.as_str()));
                         self.picture_menu(&response);
                     });
                 // (a window of its own: its own popups)
@@ -3657,9 +3666,9 @@ impl App {
                 ui.add_space(8.0);
             }
             for (tab, label) in [
-                (Tab::Player, "Player"),
-                (Tab::Mixer, "Mixer"),
-                (Tab::Bluetooth, "Bluetooth"),
+                (Tab::Player, t!("tab.player")),
+                (Tab::Mixer, t!("tab.mixer")),
+                (Tab::Bluetooth, "Bluetooth".to_owned()),
             ] {
                 if ui.selectable_label(self.tab == tab, label).clicked() {
                     self.layout(ui.ctx(), Change::Tab(tab));
@@ -3674,10 +3683,8 @@ impl App {
                 layouts::right_aligned(ui, egui::Id::unique("tab-quit"), |ui| {
                     let keys = ui.ctx().format_shortcut(&quit_shortcut());
                     if ui
-                        .add(egui::Button::new("Quit"))
-                        .on_hover_text(format!(
-                            "Close the player ({keys}) - asked first while an update is written"
-                        ))
+                        .add(egui::Button::new(t!("menu.quit")))
+                        .on_hover_text(t!("tooltip.quit_tab", keys = keys.as_str()))
                         .clicked()
                     {
                         self.request_quit(&ui.ctx().clone());
@@ -3692,22 +3699,22 @@ impl App {
         // the tabs at the window's default width)
         ui.add_space(4.0);
         ui.horizontal(|ui| {
-            if icon_button(ui, Icon::Files, "Files", vec2(0.0, 0.0))
-                .on_hover_text("Add files and playlists")
+            if icon_button(ui, Icon::Files, &t!("button.files"), vec2(0.0, 0.0))
+                .on_hover_text(t!("tooltip.add_files"))
                 .clicked()
             {
                 self.picking = Picking::Files;
                 self.dialog.pick_multiple();
             }
-            if icon_button(ui, Icon::Folder, "Folder", vec2(0.0, 0.0))
-                .on_hover_text("Add a folder and everything in it")
+            if icon_button(ui, Icon::Folder, &t!("button.folder"), vec2(0.0, 0.0))
+                .on_hover_text(t!("tooltip.add_folder"))
                 .clicked()
             {
                 self.picking = Picking::Folder;
                 self.dialog.pick_directory();
             }
-            if icon_button(ui, Icon::Radio, "URL", vec2(0.0, 0.0))
-                .on_hover_text("Add an internet radio or a file on a web server")
+            if icon_button(ui, Icon::Radio, &t!("button.url"), vec2(0.0, 0.0))
+                .on_hover_text(t!("tooltip.add_url"))
                 .clicked()
             {
                 self.url_open = true;
@@ -3727,17 +3734,17 @@ impl App {
                 // are in ⚙'s menu as well)
                 if room >= 96.0 {
                     egui::ComboBox::from_id_salt("mode")
-                        .selected_text(viz::name(mode))
+                        .selected_text(viz::label(mode))
                         .width(room.min(150.0))
                         .height(560.0)
                         .truncate()
                         .show_ui(ui, |ui| faces_list(ui, &mut mode))
                         .response
-                        .accessible_name("Visualization");
+                        .accessible_name(t!("visual.name"));
                 }
                 ui.menu_button("⚙", |ui| self.visual_menu(ui))
                     .response
-                    .on_hover_text("Visualization");
+                    .on_hover_text(t!("visual.name"));
             });
             if mode != before {
                 self.mode = mode;
@@ -3927,7 +3934,7 @@ impl App {
         let window = ui.ctx().content_rect();
         // (what of the window's width a menu's inside may take)
         let room = (window.width() - 36.0).max(200.0);
-        ui.label(RichText::new("Visualization").strong());
+        ui.label(RichText::new(t!("visual.name")).strong());
         // the groups side by side: every face at a glance, in the menu itself
         // (a submenu this wide lay over its own menu); scrolled in a low window
         // (the whole menu within the window, else it is moved about and
@@ -4092,15 +4099,19 @@ impl App {
                                 }
                                 // (the second half's place for a heading kept
                                 // empty: its rows beside the first half's)
-                                let title = if part.3 { part.0.name() } else { " " };
+                                let title = if part.3 {
+                                    part.0.label()
+                                } else {
+                                    " ".to_owned()
+                                };
                                 ui.label(RichText::new(title).strong().color(th().muted));
                                 for face in faces_of(part) {
-                                    row(ui, face.key, face.name);
+                                    row(ui, face.key, &viz::label(face.key));
                                 }
                             }
                             if c == 0 {
                                 ui.add_space(8.0);
-                                row(ui, "off", "Off");
+                                row(ui, "off", &viz::label("off"));
                             }
                         });
                     }
@@ -4161,18 +4172,18 @@ impl App {
         let mut full = self.fullscreen;
         let mut detached = self.detached;
         if ui
-            .checkbox(&mut detached, "The picture in a window of its own")
+            .checkbox(&mut detached, t!("menu.gear.detached"))
             .changed()
         {
             self.layout(ui.ctx(), Change::Detached(detached));
             ui.close();
         }
-        if ui.checkbox(&mut full, "Full screen (F11)").changed() {
+        if ui.checkbox(&mut full, t!("menu.gear.fullscreen")).changed() {
             self.layout(ui.ctx(), Change::Fullscreen(Some(full)));
             ui.close();
         }
         let mut list = self.playlist_open;
-        if ui.checkbox(&mut list, "Show the playlist").changed() {
+        if ui.checkbox(&mut list, t!("menu.gear.playlist")).changed() {
             self.layout(ui.ctx(), Change::Playlist(list));
         }
         // (last: their menus open over nothing of this one but themselves)
@@ -4186,12 +4197,12 @@ impl App {
         let mut placed = false;
         ui.horizontal(|ui| {
             let start = ui.cursor().left();
-            self.submenu(ui, "Show on display", most, Self::display_menu);
-            self.submenu(ui, "Design", most, Self::design_menu);
+            self.submenu(ui, &t!("menu.gear.display"), most, Self::display_menu);
+            self.submenu(ui, &t!("menu.gear.design"), most, Self::design_menu);
             if !narrow {
-                self.submenu(ui, "Theme", most, Self::theme_menu);
-                self.submenu(ui, "Colours", most, Self::colours_menu);
-                self.submenu(ui, "Options", most, Self::options_menu);
+                self.submenu(ui, &t!("menu.gear.theme"), most, Self::theme_menu);
+                self.submenu(ui, &t!("menu.gear.colours"), most, Self::colours_menu);
+                self.submenu(ui, &t!("menu.gear.options"), most, Self::options_menu);
                 // (Quit at the row's end where it fits in the window, a
                 // little apart from Options - a click that misses Options
                 // quits at once: review of quit-menu, L3; the row as laid
@@ -4214,9 +4225,9 @@ impl App {
         if narrow {
             let most = Self::submenu_room(ui, ui.cursor().top(), tall);
             ui.horizontal(|ui| {
-                self.submenu(ui, "Theme", most, Self::theme_menu);
-                self.submenu(ui, "Colours", most, Self::colours_menu);
-                self.submenu(ui, "Options", most, Self::options_menu);
+                self.submenu(ui, &t!("menu.gear.theme"), most, Self::theme_menu);
+                self.submenu(ui, &t!("menu.gear.colours"), most, Self::colours_menu);
+                self.submenu(ui, &t!("menu.gear.options"), most, Self::options_menu);
             });
             // (a row of its own: beside the submenus it made the menu
             // wider than the least window)
@@ -4232,18 +4243,24 @@ impl App {
     fn quit_fits_in_the_row(ui: &Ui, room: f32) -> bool {
         let font = egui::TextStyle::Button.resolve(ui.style());
         let s = ui.spacing();
-        let strip: f32 = ["Show on display", "Design", "Theme", "Colours", "Options"]
-            .iter()
-            .map(|name| {
-                ui.painter()
-                    .layout_no_wrap((*name).to_owned(), font.clone(), Color32::WHITE)
-                    .size()
-                    .x
-                    + s.icon_width
-                    + 2.0 * s.button_padding.x
-                    + 2.0 * s.item_spacing.x
-            })
-            .sum();
+        let strip: f32 = [
+            t!("menu.gear.display"),
+            t!("menu.gear.design"),
+            t!("menu.gear.theme"),
+            t!("menu.gear.colours"),
+            t!("menu.gear.options"),
+        ]
+        .iter()
+        .map(|name| {
+            ui.painter()
+                .layout_no_wrap(name.clone(), font.clone(), Color32::WHITE)
+                .size()
+                .x
+                + s.icon_width
+                + 2.0 * s.button_padding.x
+                + 2.0 * s.item_spacing.x
+        })
+        .sum();
         strip + Self::quit_width(ui) <= room
     }
 
@@ -4257,10 +4274,15 @@ impl App {
                 .x
         };
         let pad = 2.0 * s.button_padding.x;
-        let tabs: f32 = ["Player", "Mixer", "Bluetooth", "Quit"]
-            .iter()
-            .map(|t| words((*t).into(), egui::TextStyle::Button) + pad + s.item_spacing.x)
-            .sum();
+        let tabs: f32 = [
+            t!("tab.player"),
+            t!("tab.mixer"),
+            "Bluetooth".to_owned(),
+            t!("menu.quit"),
+        ]
+        .iter()
+        .map(|t| words(t.clone().into(), egui::TextStyle::Button) + pad + s.item_spacing.x)
+        .sum();
         words(title.clone().into(), egui::TextStyle::Body)
             + s.item_spacing.x
             + 8.0
@@ -4284,7 +4306,7 @@ impl App {
         QUIT_GAP
             + 2.0 * s.item_spacing.x
             + 1.0
-            + width("Quit".into())
+            + width(t!("menu.quit"))
             + s.item_spacing.x
             + width(keys)
             + 2.0 * s.button_padding.x
@@ -4297,8 +4319,8 @@ impl App {
     fn quit_entry(&mut self, ui: &mut Ui) {
         let keys = ui.ctx().format_shortcut(&quit_shortcut());
         if ui
-            .add(egui::Button::new("Quit").shortcut_text(keys))
-            .on_hover_text("Closes the player - asked first while an update is written")
+            .add(egui::Button::new(t!("menu.quit")).shortcut_text(keys))
+            .on_hover_text(t!("tooltip.quit_menu"))
             .clicked()
         {
             ui.close();
@@ -4312,7 +4334,7 @@ impl App {
         ui.set_min_width(300.0);
         for d in &crate::design::DESIGNS {
             let chosen = self.amp.design == d.key;
-            let r = ui.radio(chosen, d.name).on_hover_text(d.character);
+            let r = ui.radio(chosen, d.label()).on_hover_text(d.description());
             if r.clicked() {
                 self.amp.design = d.key.into();
                 self.amp_dirty = true;
@@ -4325,7 +4347,7 @@ impl App {
         if ui
             .add_enabled(
                 self.amp.theme != suggested.key,
-                egui::Button::new(format!("{} as the design suggests", suggested.name)),
+                egui::Button::new(t!("design.suggested", name = suggested.label())),
             )
             .clicked()
         {
@@ -4363,9 +4385,16 @@ impl App {
                         let at = egui::pos2(rect.left() + 10.0 + k as f32 * 13.0, rect.center().y);
                         p.circle_filled(at, 4.5, c);
                     }
-                    let shade = if t.dark { "dark" } else { "light" };
-                    ui.radio(chosen, t.name)
-                        .on_hover_text(format!("{} ({shade})", t.character))
+                    let shade = if t.dark {
+                        t!("theme.shade_dark")
+                    } else {
+                        t!("theme.shade_light")
+                    };
+                    ui.radio(chosen, t.label()).on_hover_text(t!(
+                        "theme.hover",
+                        character = t.description(),
+                        shade = shade
+                    ))
                 })
                 .inner;
             if r.clicked() {
@@ -4383,31 +4412,25 @@ impl App {
         }
         ui.separator();
         if ui
-            .checkbox(
-                &mut self.amp.follow_system,
-                "Follow the desktop's light or dark",
-            )
+            .checkbox(&mut self.amp.follow_system, t!("theme.follow"))
             .changed()
         {
             self.amp_dirty = true;
         }
         if self.amp.follow_system {
-            let name = |k: &str| crate::theme::find(k).name;
+            let name = |k: &str| crate::theme::find(k).label();
             ui.label(
-                RichText::new(format!(
-                    "Light: {} · Dark: {}",
-                    name(&self.amp.light_theme),
-                    name(&self.amp.dark_theme)
+                RichText::new(t!(
+                    "theme.follow_pair",
+                    light = name(&self.amp.light_theme),
+                    dark = name(&self.amp.dark_theme)
                 ))
                 .small()
                 .color(th().muted),
             );
         }
         if ui
-            .checkbox(
-                &mut self.amp.cover_accent,
-                "The accent from the cover (made to read)",
-            )
+            .checkbox(&mut self.amp.cover_accent, t!("theme.cover_accent"))
             .changed()
         {
             self.amp_dirty = true;
@@ -4419,11 +4442,11 @@ impl App {
         let name = viz::SCHEMES
             .iter()
             .find(|(k, _, _)| *k == faces)
-            .map_or(faces, |(_, n, _)| *n);
+            .map_or(faces.to_owned(), |(k, n, _)| viz::scheme_label(k, n));
         if ui
             .add_enabled(
                 self.scheme_key != faces,
-                egui::Button::new(format!("Faces in {name}, as the theme suggests")),
+                egui::Button::new(t!("theme.faces_suggested", name = name)),
             )
             .clicked()
         {
@@ -4434,16 +4457,18 @@ impl App {
 
     fn colours_menu(&mut self, ui: &mut Ui) {
         if ui
-            .checkbox(
-                &mut self.amp.cover_colours,
-                "From the cover, when it has one",
-            )
+            .checkbox(&mut self.amp.cover_colours, t!("colours.from_cover"))
             .changed()
         {
             self.amp_dirty = true;
         }
-        let named = viz::SCHEMES.iter().map(|(k, n, _)| (*k, *n));
-        for (key, name) in named.chain([("theme", "Follow the theme"), ("custom", "Custom")]) {
+        let named = viz::SCHEMES
+            .iter()
+            .map(|(k, n, _)| (*k, viz::scheme_label(k, n)));
+        for (key, name) in named.chain([
+            ("theme", t!("colours.follow_theme")),
+            ("custom", t!("colours.custom")),
+        ]) {
             if ui.radio(self.scheme_key == key, name).clicked() {
                 self.scheme_key = key.to_owned();
                 self.dirty = true;
@@ -4458,6 +4483,7 @@ impl App {
         if self.scheme_key == "custom" {
             ui.horizontal_wrapped(|ui| {
                 for (key, name, default) in viz::CUSTOM_COLOURS {
+                    let name = viz::colour_label(key, name);
                     let now = self
                         .custom_colours
                         .get(key)
@@ -4467,8 +4493,8 @@ impl App {
                     let mut rgb = [(v >> 16) as u8, (v >> 8) as u8, v as u8];
                     if ui
                         .color_edit_button_srgb(&mut rgb)
-                        .on_hover_text(name)
-                        .accessible_name(format!("{name} colour"))
+                        .on_hover_text(name.as_str())
+                        .accessible_name(t!("colours.colour_name", name = name.as_str()))
                         .changed()
                     {
                         self.custom_colours.insert(
@@ -4490,23 +4516,18 @@ impl App {
                 && viz::quiet_ground(g) != g
             {
                 ui.label(
-                    RichText::new(
-                        "A saturated red ground is shown darker: on it, what moves flashes red.",
-                    )
-                    .small()
-                    .color(th().muted),
+                    RichText::new(t!("colours.red_ground"))
+                        .small()
+                        .color(th().muted),
                 );
             }
         }
     }
 
     fn options_menu(&mut self, ui: &mut Ui) {
-        ui.label(RichText::new("Motion").strong());
+        ui.label(RichText::new(t!("options.motion")).strong());
         if ui
-            .radio(
-                self.amp.motion != "intense",
-                "Calm - calmer, fewer flashes (the default)",
-            )
+            .radio(self.amp.motion != "intense", t!("options.motion_calm"))
             .clicked()
         {
             self.amp.motion = "calm".into();
@@ -4515,10 +4536,10 @@ impl App {
         let reduce = self.desktop_reduces_motion();
         let intense = ui.add_enabled(
             !reduce,
-            egui::RadioButton::new(self.amp.motion == "intense", "Intense…"),
+            egui::RadioButton::new(self.amp.motion == "intense", t!("options.motion_intense")),
         );
         let intense = if reduce {
-            intense.on_disabled_hover_text("The desktop asks for reduced motion")
+            intense.on_disabled_hover_text(t!("options.motion_reduced"))
         } else {
             intense
         };
@@ -4529,45 +4550,44 @@ impl App {
         }
         ui.separator();
         if ui
-            .checkbox(
-                &mut self.amp.waterfall_hd,
-                "Waterfall: smooth, high resolution (else axross's bars)",
-            )
+            .checkbox(&mut self.amp.waterfall_hd, t!("options.waterfall"))
             .changed()
         {
             self.amp_dirty = true;
         }
         if ui
-            .checkbox(
-                &mut self.amp.classic_plus,
-                "Starfield and stereo scope: trails and glow (else as axross draws them)",
-            )
+            .checkbox(&mut self.amp.classic_plus, t!("options.classic_plus"))
             .changed()
         {
             self.amp_dirty = true;
         }
         if ui
-            .checkbox(
-                &mut self.amp.scroll_titles,
-                "Move titles that do not fit (a click on one stops it)",
-            )
-            .on_hover_text("Off: cut to an ellipsis, the whole title in a tooltip")
+            .checkbox(&mut self.amp.scroll_titles, t!("options.scroll_titles"))
+            .on_hover_text(t!("options.scroll_titles_off"))
             .changed()
         {
             self.amp_dirty = true;
         }
         ui.separator();
-        ui.label(RichText::new("Covers for tracks without one").strong());
+        ui.label(RichText::new(t!("options.covers")).strong());
         let before = self.amp.generated_covers;
-        ui.radio_value(&mut self.amp.generated_covers, true, "Generated")
-            .on_hover_text(
-                "One of 100 pictures made for it - the same for a track every time, one for an album",
-            );
-        ui.radio_value(&mut self.amp.generated_covers, false, "None (as before)");
+        ui.radio_value(
+            &mut self.amp.generated_covers,
+            true,
+            t!("options.covers_generated"),
+        )
+        .on_hover_text(t!("options.covers_generated_hint"));
+        ui.radio_value(
+            &mut self.amp.generated_covers,
+            false,
+            t!("options.covers_none"),
+        );
         if self.amp.generated_covers != before {
             self.amp_dirty = true;
             self.stand_ins_changed(&ui.ctx().clone());
         }
+        ui.separator();
+        self.language_menu(ui);
         ui.separator();
         self.graphics_menu(ui);
         ui.separator();
@@ -4586,51 +4606,79 @@ impl App {
         ui.add(
             egui::Slider::new(&mut o.bars, 8..=128)
                 .clamping(edits)
-                .text("Bars"),
+                .text(t!("options.bars")),
         );
         ui.add(
             egui::Slider::new(&mut o.smoothing, crate::analyzer::SAFE_SMOOTHING..=95)
                 .clamping(edits)
-                .text("Smoothing %"),
+                .text(t!("options.smoothing")),
         )
-        .on_hover_text("At least 75 %: less smoothing flashes (photosensitivity)");
+        .on_hover_text(t!("options.smoothing_hint"));
         ui.add(
             egui::Slider::new(&mut o.peak_fall, 5..=crate::analyzer::SAFE_PEAK_FALL)
                 .clamping(edits)
-                .text("Peak fall %/s"),
+                .text(t!("options.peak_fall")),
         )
-        .on_hover_text("At most 100 %/s: faster falls flash (photosensitivity)");
+        .on_hover_text(t!("options.peak_fall_hint"));
         ui.add(
             egui::Slider::new(&mut o.fps, 10..=60)
                 .clamping(edits)
-                .text("Frame rate cap"),
+                .text(t!("options.frame_rate")),
         );
-        ui.checkbox(&mut o.hide_cursor, "Hide the pointer in full screen");
+        ui.checkbox(&mut o.hide_cursor, t!("options.hide_cursor"));
         if o != self.options {
             self.options = o.clamped();
             self.dirty = true;
         }
     }
 
+    /// Options → Language: the system's (`auto`) or one of the four; a
+    /// choice takes effect at once (every text is looked up as it is drawn)
+    /// and is kept in the settings.
+    fn language_menu(&mut self, ui: &mut Ui) {
+        ui.label(RichText::new(t!("options.language")).strong());
+        let chosen = self.amp.language.clone();
+        let mut pick = None;
+        if ui
+            .radio(chosen == "auto", t!("options.language_auto"))
+            .clicked()
+        {
+            pick = Some("auto".to_owned());
+        }
+        for l in crate::i18n::Lang::ALL {
+            if ui.radio(chosen == l.code(), l.native_name()).clicked() {
+                pick = Some(l.code().to_owned());
+            }
+        }
+        if let Some(code) = pick.filter(|c| *c != self.amp.language) {
+            crate::apply_language(&code);
+            self.amp.language = code;
+            self.amp_dirty = true;
+            self.language_changed(ui.ctx());
+        }
+    }
+
+    /// Everything kept in the language it was made in is made again.
+    fn language_changed(&mut self, ctx: &egui::Context) {
+        self.dialog = new_dialog();
+        self.window_title.clear();
+        ctx.request_repaint();
+    }
+
     /// Options → Graphics: which adapter draws the window - the one in use
     /// by its backend and name, the setting for the next start.
     fn graphics_menu(&mut self, ui: &mut Ui) {
         use crate::graphics::Preference;
-        ui.label(RichText::new("Graphics").strong());
+        ui.label(RichText::new(t!("options.graphics")).strong());
         let chosen = Preference::from_key(&self.amp.graphics);
         for p in Preference::ALL {
             let hint = match p {
-                Preference::Auto => {
-                    "On a machine with a battery the integrated GPU, on one without the \
-                     dedicated one; a software adapter only where there is no GPU"
-                }
-                Preference::PowerSaving => {
-                    "The integrated GPU where there is one, on a desktop too"
-                }
-                Preference::HighPerformance => "The dedicated GPU where there is one",
+                Preference::Auto => t!("graphics.auto_hint"),
+                Preference::PowerSaving => t!("graphics.saving_hint"),
+                Preference::HighPerformance => t!("graphics.high_hint"),
             };
             if ui
-                .radio(chosen == p, p.name())
+                .radio(chosen == p, p.label())
                 .on_hover_text(hint)
                 .clicked()
                 && chosen != p
@@ -4639,15 +4687,15 @@ impl App {
                 self.amp_dirty = true;
                 // (the menu shuts at the click: said where it is read)
                 self.status = if p == self.graphics_at_start {
-                    format!("Graphics: {} (as it is now).", p.name())
+                    t!("graphics.status_now", name = p.label())
                 } else {
-                    format!("Graphics: {} - taken at the next start.", p.name())
+                    t!("graphics.status_next", name = p.label())
                 };
             }
         }
         if let Some(a) = &self.adapter {
             ui.label(
-                RichText::new(format!("In use: {}", a.label()))
+                RichText::new(t!("graphics.in_use", adapter = a.label()))
                     .small()
                     .color(th().muted),
             );
@@ -4661,7 +4709,7 @@ impl App {
             }
             if a.software() {
                 ui.label(
-                    RichText::new("A software adapter: the shader faces are drawn by the CPU.")
+                    RichText::new(t!("graphics.software"))
                         .small()
                         .color(th().muted),
                 );
@@ -4669,7 +4717,7 @@ impl App {
         }
         if Preference::from_key(&self.amp.graphics) != self.graphics_at_start {
             ui.label(
-                RichText::new("Taken at the next start.")
+                RichText::new(t!("graphics.next_start"))
                     .small()
                     .color(th().muted),
             );
@@ -4709,7 +4757,7 @@ impl App {
                 {
                     self.notice = two_named(&self.amp.display_name);
                 }
-                None => self.notice = "No other display is connected".into(),
+                None => self.notice = t!("display.none_connected"),
             }
         }
     }
@@ -5314,7 +5362,11 @@ impl App {
                         ui.with_layout(Layout::right_to_left(Align::Min), |ui| {
                             ui.set_max_width(260.0);
                             ui.vertical(|ui| {
-                                ui.label(RichText::new("Up next").size(11.5).color(th().muted));
+                                ui.label(
+                                    RichText::new(t!("player.up_next"))
+                                        .size(11.5)
+                                        .color(th().muted),
+                                );
                                 fit_label(ui, RichText::new(title).size(15.0).color(th().strong));
                                 if !by.is_empty() {
                                     fit_label(ui, RichText::new(by).size(12.5).color(th().muted));
@@ -5350,7 +5402,7 @@ impl App {
                 let text = format!("{track:02}  {}", clock(pos));
                 let at = ui.cursor().min;
                 let rect = crate::design::lcd(ui.painter(), at, &text, 18.0, th());
-                let said = format!("Track {track}, {}", clock(pos));
+                let said = t!("player.lcd_track", track = track, time = clock(pos));
                 ui.allocate_rect(rect, Sense::hover()).widget_info(|| {
                     egui::WidgetInfo::labeled(egui::accesskit::Role::Label, true, said.clone())
                 });
@@ -5426,30 +5478,26 @@ impl App {
                 ui.add_space(4.0);
             }
             ui.label(
-                RichText::new("Drop music here")
+                RichText::new(t!("empty.drop"))
                     .font(bold(22.0))
                     .color(th().strong),
             );
-            ui.label(
-                RichText::new("Files, folders and playlists - or open them, or a radio's URL")
-                    .size(13.5)
-                    .color(th().muted),
-            );
+            ui.label(RichText::new(t!("empty.hint")).size(13.5).color(th().muted));
             ui.add_space(14.0);
             // (a row, centred, as wide as its buttons; one under another
             // in a narrow window)
             let size = vec2(132.0, 34.0);
             let width = 3.0 * size.x + 2.0 * ui.spacing().item_spacing.x;
             let buttons = |ui: &mut Ui, this: &mut Self| {
-                if icon_button(ui, Icon::Files, "Open files…", size).clicked() {
+                if icon_button(ui, Icon::Files, &t!("empty.open_files"), size).clicked() {
                     this.picking = Picking::Files;
                     this.dialog.pick_multiple();
                 }
-                if icon_button(ui, Icon::Folder, "Open folder…", size).clicked() {
+                if icon_button(ui, Icon::Folder, &t!("empty.open_folder"), size).clicked() {
                     this.picking = Picking::Folder;
                     this.dialog.pick_directory();
                 }
-                if icon_button(ui, Icon::Radio, "Add a URL…", size).clicked() {
+                if icon_button(ui, Icon::Radio, &t!("empty.add_url"), size).clicked() {
                     this.url_open = true;
                 }
             };
@@ -5466,12 +5514,12 @@ impl App {
             }
             ui.add_space(22.0);
             let keys = [
-                ("Space", "play / pause"),
-                ("← →", "seek (Shift: 30 s)"),
-                ("N  P", "next / previous"),
-                ("V", "the next picture"),
-                ("F11", "the picture full screen"),
-                ("Ctrl+F", "find in the playlist"),
+                ("Space", t!("empty.key_play")),
+                ("← →", t!("empty.key_seek")),
+                ("N  P", t!("empty.key_next_prev")),
+                ("V", t!("empty.key_picture")),
+                ("F11", t!("empty.key_fullscreen")),
+                ("Ctrl+F", t!("empty.key_find")),
             ];
             // (centred: as wide as it was last drawn)
             let id = egui::Id::unique("keys-width");
@@ -5560,7 +5608,7 @@ impl App {
                         t.title.clone()
                     }
                 })
-                .unwrap_or_else(|| "Nothing playing".into())
+                .unwrap_or_else(|| t!("player.nothing_playing"))
         };
         let by = [self.info.artist.as_str(), self.info.album.as_str()]
             .iter()
@@ -5957,19 +6005,19 @@ impl App {
         let (rect, response) =
             ui.allocate_exact_size(vec2(ui.available_width(), height), Sense::click());
         // (a screen reader names the picture by its face)
-        let name = viz::name(self.mode);
+        let name = viz::label(self.mode);
         response.widget_info(|| {
             egui::WidgetInfo::labeled(
                 egui::accesskit::Role::Image,
                 true,
-                format!("Visualization: {name}"),
+                t!("picture.accessible", name = name.as_str()),
             )
         });
         // (shown on a display of its own: here what is shown where, and a
         // way to bring it back - the face drawn once, there)
         if let Some(e) = &self.external {
             let label = e.monitor.label();
-            let said = format!("Showing on {label}");
+            let said = t!("picture.showing_on", label = label.as_str());
             response.widget_info(|| {
                 egui::WidgetInfo::labeled(egui::accesskit::Role::Image, true, said.clone())
             });
@@ -5977,7 +6025,7 @@ impl App {
             ui.painter().text(
                 rect.center(),
                 egui::Align2::CENTER_CENTER,
-                format!("Showing on {label}\nD or Escape there brings it back"),
+                t!("picture.showing_on_hint", label = label.as_str()),
                 egui::FontId::proportional(15.0),
                 th().muted,
             );
@@ -5985,15 +6033,15 @@ impl App {
         }
         // (in a window of its own: here where it is, a click brings it back)
         if self.detached {
-            let said = "The picture is in a window of its own - click to bring it back";
+            let said = t!("picture.detached_said");
             response.widget_info(|| {
-                egui::WidgetInfo::labeled(egui::accesskit::Role::Button, true, said)
+                egui::WidgetInfo::labeled(egui::accesskit::Role::Button, true, said.clone())
             });
             ui.painter().rect_filled(rect, 8.0, th().surface);
             ui.painter().text(
                 rect.center(),
                 egui::Align2::CENTER_CENTER,
-                "The picture is in a window of its own\nClick here or Escape there brings it back",
+                t!("picture.detached_hint"),
                 egui::FontId::proportional(15.0),
                 th().muted,
             );
@@ -6022,7 +6070,7 @@ impl App {
             ui.painter().with_clip_rect(rect).text(
                 rect.center_top() + vec2(0.0, 18.0),
                 egui::Align2::CENTER_CENTER,
-                viz::name(self.mode),
+                viz::label(self.mode),
                 egui::FontId::proportional(15.0),
                 scheme.peak.gamma_multiply(0.8),
             );
@@ -6066,15 +6114,9 @@ impl App {
             }
         }
         let response = response.on_hover_text(if self.big_visual {
-            format!(
-                "{} - click: next face, double-click or Esc: normal size, right click: options",
-                viz::name(self.mode)
-            )
+            t!("picture.hover_big", name = viz::label(self.mode))
         } else {
-            format!(
-                "{} - click: next face, double-click (or F11): larger, right click: options",
-                viz::name(self.mode)
-            )
+            t!("picture.hover_normal", name = viz::label(self.mode))
         });
         self.picture_menu(&response);
     }
@@ -6091,7 +6133,7 @@ impl App {
                     RichText::new(if total > 0.0 {
                         clock(total)
                     } else if self.current_is_stream() {
-                        "live".into()
+                        t!("player.live")
                     } else {
                         "--:--".into()
                     })
@@ -6105,8 +6147,8 @@ impl App {
                     .trailing_fill(true);
                 let response = ui
                     .add_enabled(seekable, slider)
-                    .accessible_name("Position")
-                    .on_hover_text("Seek: drag, click, the wheel, ←/→ (Shift: 30 s), J/L (15 s)");
+                    .accessible_name(t!("player.position"))
+                    .on_hover_text(t!("player.seek_hint"));
                 let notches = self.wheel_steps(ui, &response);
                 if notches != 0 {
                     self.seek(self.engine.shared.position() + 5.0 * notches as f64);
@@ -6164,11 +6206,15 @@ impl App {
     fn lower_switch(&mut self, ui: &mut Ui) {
         let total: u64 = self.playlist.tracks.iter().map(|t| t.duration_ms).sum();
         let n = self.playlist.tracks.len();
-        let list = format!("Playlist  {} · {}", n, length(total as f64 / 1000.0));
+        let list = t!(
+            "lower.playlist",
+            n = n,
+            length = length(total as f64 / 1000.0)
+        );
         let eq = if self.eq.enabled {
-            "Equalizer"
+            t!("lower.equalizer")
         } else {
-            "Equalizer (off)"
+            t!("lower.equalizer_off")
         };
         // (where the switches and Save, Undo, Clear do not fit in one row -
         // the terminal's monospace at 420 points - the actions go to a row
@@ -6188,12 +6234,12 @@ impl App {
                     .x
                     + pad
             };
-            let mut rest = width(eq) + width("Save…") + width("Clear");
+            let mut rest = width(&eq) + width(&t!("playlist.save")) + width(&t!("playlist.clear"));
             if !self.undo.is_empty() {
-                rest += width("↶ Undo");
+                rest += width(&format!("↶ {}", t!("playlist.undo")));
             }
             let room = ui.available_width();
-            let short = format!("Playlist  {n}");
+            let short = t!("lower.playlist_short", n = n);
             if width(&list) + rest <= room {
                 (list, true)
             } else if width(&short) + rest <= room {
@@ -6205,14 +6251,14 @@ impl App {
         ui.horizontal(|ui| {
             if ui
                 .selectable_label(self.playlist_open && !self.eq_page, list)
-                .on_hover_text("The playlist")
+                .on_hover_text(t!("tooltip.playlist"))
                 .clicked()
             {
                 self.layout(ui.ctx(), Change::ListPage);
             }
             if ui
                 .selectable_label(self.eq_page, eq)
-                .on_hover_text("The ten-band equalizer")
+                .on_hover_text(t!("tooltip.equalizer"))
                 .clicked()
             {
                 self.layout(ui.ctx(), Change::EqPage);
@@ -6238,8 +6284,8 @@ impl App {
         ui.horizontal(|ui| {
             let mut enabled = self.eq.enabled;
             if ui
-                .checkbox(&mut enabled, "On")
-                .on_hover_text("The equalizer on or off")
+                .checkbox(&mut enabled, t!("eq.on"))
+                .on_hover_text(t!("eq.on_hint"))
                 .changed()
             {
                 self.eq.enabled = enabled;
@@ -6247,14 +6293,14 @@ impl App {
             }
             let mut preset = self.eq.preset.clone();
             egui::ComboBox::from_id_salt("preset")
-                .selected_text(&preset)
+                .selected_text(preset_label(&preset))
                 .show_ui(ui, |ui| {
                     for (name, _) in eq::PRESETS {
-                        ui.selectable_value(&mut preset, name.to_owned(), name);
+                        ui.selectable_value(&mut preset, name.to_owned(), preset_label(name));
                     }
                 })
                 .response
-                .accessible_name("Equalizer preset");
+                .accessible_name(t!("eq.preset_name"));
             if preset != self.eq.preset
                 && let Some(gains) = eq::preset(&preset)
             {
@@ -6293,7 +6339,7 @@ impl App {
                                     .show_value(false)
                                     .trailing_fill(false),
                                 )
-                                .accessible_name(format!("Equalizer {}", band_name(*band)))
+                                .accessible_name(t!("eq.band_name", band = band_name(*band)))
                                 .on_hover_text(format!("{} {:+.1} dB", band_name(*band), gains[i]));
                             changed |= response.changed();
                             bands[i] = response.rect;
@@ -6384,8 +6430,8 @@ impl App {
     fn playlist_actions(&mut self, ui: &mut Ui) {
         // (left to right, as they are seen: Save…, Undo, Clear)
         if ui
-            .button("Save…")
-            .on_hover_text("Save as an M3U playlist")
+            .button(t!("playlist.save"))
+            .on_hover_text(t!("playlist.save_hint"))
             .clicked()
         {
             self.picking = Picking::SavePlaylist;
@@ -6393,19 +6439,19 @@ impl App {
         }
         if !self.undo.is_empty()
             && ui
-                .button("↶ Undo")
-                .on_hover_text("Bring back what was removed (Ctrl+Z)")
+                .button(format!("↶ {}", t!("playlist.undo")))
+                .on_hover_text(t!("playlist.undo_hint"))
                 .clicked()
         {
             self.undo();
         }
-        if ui.button("Clear").clicked() && !self.playlist.tracks.is_empty() {
+        if ui.button(t!("playlist.clear")).clicked() && !self.playlist.tracks.is_empty() {
             self.remember_for_undo();
             let n = self.playlist.tracks.len();
             self.playlist.clear();
             self.select(None);
             self.dirty = true;
-            self.status = format!("{n} tracks removed - Ctrl+Z brings them back.");
+            self.status = t!("status.cleared", count = n);
         }
     }
 
@@ -6416,11 +6462,24 @@ impl App {
         {
             let row = 40.0;
             ui.horizontal(|ui| {
+                // (the sort button as wide as its word is in this language)
+                let sort_word = format!("{} ▾", t!("playlist.sort"));
+                let sort_width = ui
+                    .painter()
+                    .layout_no_wrap(
+                        sort_word,
+                        egui::TextStyle::Button.resolve(ui.style()),
+                        Color32::WHITE,
+                    )
+                    .size()
+                    .x
+                    + 2.0 * ui.spacing().button_padding.x
+                    + 2.0 * ui.spacing().item_spacing.x;
                 let edit = egui::TextEdit::singleline(&mut self.filter)
                     .id_salt("playlist-filter")
-                    .hint_text("🔍 Filter (Ctrl+F)")
-                    .desired_width((ui.available_width() - 90.0).max(120.0));
-                let response = ui.add(edit).accessible_name("Filter the playlist");
+                    .hint_text(format!("🔍 {}", t!("playlist.filter_hint")))
+                    .desired_width((ui.available_width() - sort_width.max(90.0)).max(120.0));
+                let response = ui.add(edit).accessible_name(t!("playlist.filter_name"));
                 if std::mem::take(&mut self.focus_filter) {
                     response.request_focus();
                 }
@@ -6431,9 +6490,9 @@ impl App {
                     self.filter.clear();
                     response.surrender_focus();
                 }
-                ui.menu_button("Sort ▾", |ui| {
-                    for (key, name) in playlist::SortKey::ALL {
-                        if ui.button(name).clicked() {
+                ui.menu_button(format!("{} ▾", t!("playlist.sort")), |ui| {
+                    for (key, _) in playlist::SortKey::ALL {
+                        if ui.button(sort_label(key)).clicked() {
                             self.playlist.sort(key);
                             self.select(self.playlist.current);
                             self.scroll_to = self.playlist.current;
@@ -6443,17 +6502,17 @@ impl App {
                     }
                 })
                 .response
-                .on_hover_text("Sort the playlist");
+                .on_hover_text(t!("playlist.sort_hint"));
             });
             let rows = self.visible_rows().to_vec();
             let filtered = !self.filter.trim().is_empty();
             if filtered {
                 self.dragging = None; // (no reordering in a filtered view)
                 ui.label(
-                    RichText::new(format!(
-                        "{} of {} shown",
-                        rows.len(),
-                        self.playlist.tracks.len()
+                    RichText::new(t!(
+                        "playlist.shown",
+                        shown = rows.len(),
+                        total = self.playlist.tracks.len()
                     ))
                     .small()
                     .color(th().muted),
@@ -6634,7 +6693,7 @@ impl App {
                         painter.text(
                             rect.right_bottom() + vec2(-8.0, -9.0),
                             egui::Align2::RIGHT_CENTER,
-                            format!("next {n}"),
+                            t!("playlist.next_place", n = n),
                             egui::FontId::proportional(11.0),
                             self.accent,
                         );
@@ -6684,7 +6743,11 @@ impl App {
                     }
                     // the path, and why it could not be played (axross's tooltip)
                     let tip = match broken {
-                        Some(why) => format!("{}\nCannot play: {why}", track.path),
+                        Some(why) => t!(
+                            "playlist.row_cannot_play",
+                            path = track.path.as_str(),
+                            why = why.as_str()
+                        ),
                         None => track.path.clone(),
                     };
                     let response = response.on_hover_text(tip);
@@ -6705,19 +6768,31 @@ impl App {
                         moved = Some((from, i));
                     }
                     response.context_menu(|ui| {
-                        if ui.button("▶ Play").clicked() {
+                        if ui
+                            .button(format!("▶ {}", t!("playlist.row_play")))
+                            .clicked()
+                        {
                             play = Some(i);
                             ui.close();
                         }
-                        if ui.button("⏭ Play next").clicked() {
+                        if ui
+                            .button(format!("⏭ {}", t!("playlist.row_play_next")))
+                            .clicked()
+                        {
                             play_next = Some(i);
                             ui.close();
                         }
-                        if ui.button("✖ Remove").clicked() {
+                        if ui
+                            .button(format!("✖ {}", t!("playlist.row_remove")))
+                            .clicked()
+                        {
                             remove = Some(i);
                             ui.close();
                         }
-                        if ui.button("ℹ Details…").clicked() {
+                        if ui
+                            .button(format!("ℹ {}", t!("playlist.row_details")))
+                            .clicked()
+                        {
                             details = Some(i);
                             ui.close();
                         }
@@ -6759,7 +6834,7 @@ impl App {
                 let picked = self.chosen_rows();
                 let rows = if picked.contains(&i) { picked } else { vec![i] };
                 self.playlist.play_next(&rows);
-                self.status = format!("{} to play next", rows.len());
+                self.status = t!("playlist.queued", count = rows.len());
             }
             if self.gate.any && ui.input(|inp| inp.key_pressed(Key::Delete)) {
                 let picked = self.chosen_rows();
@@ -6787,16 +6862,16 @@ impl App {
             ui.horizontal(|ui| {
                 ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
                     if ui
-                        .button("Normal size")
-                        .on_hover_text("Esc, or a double-click on the picture")
+                        .button(t!("big.normal_size"))
+                        .on_hover_text(t!("big.normal_size_hint"))
                         .clicked()
                     {
                         self.layout(ui.ctx(), Change::Leave);
                     }
                     let list = if self.big_list {
-                        "Hide the playlist"
+                        t!("big.hide_playlist")
                     } else {
-                        "Show the playlist"
+                        t!("big.show_playlist")
                     };
                     if ui.button(list).clicked() {
                         self.layout(ui.ctx(), Change::BigList);
@@ -7134,21 +7209,21 @@ impl App {
         egui::Modal::new(egui::Id::unique("quit-ask")).show(ctx, |ui| {
             ui.set_max_width(380.0);
             ui.label(
-                RichText::new("An update is under way")
+                RichText::new(t!("dialog.update.title"))
                     .font(bold(16.0))
                     .color(th().warn),
             );
             ui.label(what);
             ui.add_space(8.0);
             ui.horizontal(|ui| {
-                let keep = ui.button("Keep waiting");
+                let keep = ui.button(t!("dialog.update.keep"));
                 if ui.memory(|m| m.focused().is_none()) {
                     keep.request_focus();
                 }
                 if keep.clicked() {
                     answer = Some(false);
                 }
-                if ui.button("Quit now").clicked() {
+                if ui.button(t!("dialog.update.quit")).clicked() {
                     answer = Some(true);
                 }
             });
@@ -7173,7 +7248,7 @@ impl App {
             return;
         }
         let mut open = true;
-        egui::Window::new("Intense motion")
+        egui::Window::new(t!("dialog.intense.title"))
             .collapsible(false)
             .resizable(false)
             .open(&mut open)
@@ -7182,25 +7257,17 @@ impl App {
             .show(ctx, |ui| {
                 ui.set_max_width(380.0);
                 ui.label(
-                    RichText::new("Photosensitivity warning")
+                    RichText::new(t!("dialog.intense.heading"))
                         .font(bold(16.0))
                         .color(th().warn),
                 );
-                ui.label(
-                    "Intense motion makes the pictures faster and livelier, with more \
-                     movement on the beat. A small share of people have seizures when they \
-                     see flashing light or patterns; some do not know they are at risk. \
-                     The pictures are not guaranteed to stay below three flashes a second, nor \
-                     free of flickering stripes, for every kind of music - in either motion. \
-                     If you or anyone watching has epilepsy or feels unwell, turn the pictures \
-                     off.",
-                );
+                ui.label(t!("dialog.intense.body"));
                 ui.add_space(8.0);
                 ui.horizontal(|ui| {
-                    if ui.button("Keep calm").clicked() {
+                    if ui.button(t!("dialog.intense.calm")).clicked() {
                         self.intense_asked = false;
                     }
-                    if ui.button("Use intense motion").clicked() {
+                    if ui.button(t!("dialog.intense.use")).clicked() {
                         self.amp.motion = "intense".into();
                         self.amp_dirty = true;
                         self.intense_asked = false;
@@ -7218,23 +7285,23 @@ impl App {
         }
         let mut open = true;
         let mut add = false;
-        egui::Window::new("Add a stream")
+        egui::Window::new(t!("dialog.url.title"))
             .open(&mut open)
             .collapsible(false)
             .resizable(false)
             .show(ctx, |ui| {
-                ui.label("An internet radio or an audio file on a web server (http / https):");
+                ui.label(t!("dialog.url.prompt"));
                 let edit = ui
                     .add(
                         egui::TextEdit::singleline(&mut self.url)
                             .hint_text("https://…")
                             .desired_width(360.0),
                     )
-                    .accessible_name("Stream URL");
+                    .accessible_name(t!("dialog.url.name"));
                 edit.request_focus();
                 let valid = playlist::is_stream(self.url.trim());
                 if ui
-                    .add_enabled(valid, egui::Button::new("Add and play"))
+                    .add_enabled(valid, egui::Button::new(t!("dialog.url.add")))
                     .clicked()
                     || (valid && ui.input(|i| i.key_pressed(Key::Enter)))
                 {
@@ -7281,8 +7348,8 @@ impl App {
                     }
                     let text = playlist::to_m3u(&self.playlist.tracks, path.parent());
                     self.status = match playlist::write_atomically(&path, text.as_bytes()) {
-                        Ok(()) => format!("Saved {}", path.display()),
-                        Err(e) => format!("Cannot save the playlist: {e}"),
+                        Ok(()) => t!("status.saved", path = path.display().to_string()),
+                        Err(e) => t!("status.save_failed", why = e.to_string()),
                     };
                     self.picking = Picking::Nothing;
                 }
@@ -7422,7 +7489,7 @@ impl App {
             self.fonts_let_go = Some((ctx.cumulative_frame_nr(), times + 1));
             ctx.set_font_providers(vec![self.font_fallback.clone()]);
             fonts(ctx, self.fonts_mono.unwrap_or(false));
-            self.status = "A font of the system is damaged: it is not used any more.".to_owned();
+            self.status = t!("status.font_damaged");
         }
         let_go
     }
@@ -7521,7 +7588,7 @@ impl App {
                         ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
                             // (said the same way as the banner says it)
                             let output = match self.output.strip_prefix("no sound: ") {
-                                Some(why) => format!("No sound – {why}"),
+                                Some(why) => t!("status.no_sound", why = why),
                                 None => self.output.clone(),
                             };
                             ui.label(RichText::new(output).small().color(th().muted));
@@ -7650,9 +7717,7 @@ impl Drop for App {
 
 /// Said where the display remembered is one of two or more of its name.
 fn two_named(name: &str) -> String {
-    format!(
-        "Two displays are named {name}: the pictures stay here - choose one in ⚙ → Show on display"
-    )
+    t!("display.two_named", name = name)
 }
 
 /// Set by SIGTERM / SIGINT: the window is to close as if its close button
@@ -7816,11 +7881,7 @@ fn album_head(
         }
     }
     let x = art.right() + 10.0;
-    let tracks = if head.tracks == 1 {
-        "1 track".to_owned()
-    } else {
-        format!("{} tracks", head.tracks)
-    };
+    let tracks = t!("playlist.album_tracks", count = head.tracks);
     let length = if head.ms > 0 {
         format!(" · {}", length(head.ms as f64 / 1000.0))
     } else {
@@ -7913,6 +7974,70 @@ fn loudness(amp: &state::AmpSettings) -> crate::engine::Loudness {
 }
 
 /// The host of an http(s) URL (for "Connecting to …").
+/// A loudness target's name (state::LOUDNESS_TARGETS) in the language in use.
+pub(crate) fn loudness_name(raw: &str) -> String {
+    match raw {
+        "EBU R128 (broadcast)" => t!("loudness.broadcast"),
+        "podcasts" => t!("loudness.podcasts"),
+        "streaming" => t!("loudness.streaming"),
+        other => other.to_owned(),
+    }
+}
+
+/// The file dialog with its texts in the language in use.
+fn new_dialog() -> FileDialog {
+    let labels = FileDialogLabels {
+        title_select_directory: format!("📁 {}", t!("filedialog.title_select_directory")),
+        title_select_file: format!("📂 {}", t!("filedialog.title_select_file")),
+        title_select_multiple: format!("🗐 {}", t!("filedialog.title_select_multiple")),
+        title_save_file: format!("📥 {}", t!("filedialog.title_save_file")),
+        cancel: t!("filedialog.cancel"),
+        overwrite: t!("filedialog.overwrite"),
+        reload: format!("⟲  {}", t!("filedialog.reload")),
+        working_directory: format!("↗  {}", t!("filedialog.working_directory")),
+        select_all: format!("🗐  {}", t!("filedialog.select_all")),
+        show_hidden: format!(" {}", t!("filedialog.show_hidden")),
+        show_system_files: format!(" {}", t!("filedialog.show_system_files")),
+        heading_pinned: t!("filedialog.heading_pinned"),
+        heading_places: t!("filedialog.heading_places"),
+        heading_devices: t!("filedialog.heading_devices"),
+        heading_removable_devices: t!("filedialog.heading_removable_devices"),
+        home_dir: format!("🏠  {}", t!("filedialog.home_dir")),
+        desktop_dir: format!("🖵  {}", t!("filedialog.desktop_dir")),
+        documents_dir: format!("🗐  {}", t!("filedialog.documents_dir")),
+        downloads_dir: format!("📥  {}", t!("filedialog.downloads_dir")),
+        audio_dir: format!("🎵  {}", t!("filedialog.audio_dir")),
+        pictures_dir: format!("🖼  {}", t!("filedialog.pictures_dir")),
+        videos_dir: format!("🎞  {}", t!("filedialog.videos_dir")),
+        pin_folder: format!("📌 {}", t!("filedialog.pin_folder")),
+        unpin_folder: format!("✖ {}", t!("filedialog.unpin_folder")),
+        rename_pinned_folder: format!("✏ {}", t!("filedialog.rename_pinned_folder")),
+        selected_directory: t!("filedialog.selected_directory"),
+        selected_file: t!("filedialog.selected_file"),
+        selected_items: t!("filedialog.selected_items"),
+        file_name: t!("filedialog.file_name"),
+        file_filter_all_files: t!("filedialog.file_filter_all_files"),
+        save_extension_any: t!("filedialog.save_extension_any"),
+        open_button: format!("🗀  {}", t!("filedialog.open_button")),
+        save_button: format!("📥  {}", t!("filedialog.save_button")),
+        cancel_button: format!("🚫 {}", t!("filedialog.cancel_button")),
+        overwrite_file_modal_text: t!("filedialog.overwrite_file_modal_text"),
+        err_empty_folder_name: t!("filedialog.err_empty_folder_name"),
+        err_empty_file_name: t!("filedialog.err_empty_file_name"),
+        err_directory_exists: t!("filedialog.err_directory_exists"),
+        err_file_exists: t!("filedialog.err_file_exists"),
+    };
+    FileDialog::new()
+        .labels(labels)
+        .title(&t!("dialog.open.title"))
+        .add_file_filter_extensions(&t!("dialog.open.filter"), {
+            let mut e: Vec<&'static str> = playlist::AUDIO_EXTENSIONS.to_vec();
+            e.extend(playlist::PLAYLIST_EXTENSIONS);
+            e
+        })
+        .default_file_filter(&t!("dialog.open.filter"))
+}
+
 fn host_of(url: &str) -> String {
     let rest = url.split_once("://").map(|(_, r)| r).unwrap_or(url);
     let authority = rest.split(['/', '?', '#']).next().unwrap_or(rest);
@@ -8443,15 +8568,45 @@ pub fn accent_for(colour: Color32, t: &crate::theme::Theme) -> Color32 {
     c
 }
 
+/// The equalizer preset's name (eq::PRESETS, the key saved) in the language
+/// in use.
+fn preset_label(key: &str) -> String {
+    match key {
+        "Flat" => t!("eq.preset.flat"),
+        "Bass boost" => t!("eq.preset.bass"),
+        "Treble boost" => t!("eq.preset.treble"),
+        "Vocal" => t!("eq.preset.vocal"),
+        "Loudness" => t!("eq.preset.loudness"),
+        "Rock" => t!("eq.preset.rock"),
+        k if k == eq::CUSTOM => t!("eq.preset.custom"),
+        other => other.to_owned(),
+    }
+}
+
+/// A sort order's name in the language in use.
+fn sort_label(key: playlist::SortKey) -> String {
+    match key {
+        playlist::SortKey::Title => t!("playlist.sort_title"),
+        playlist::SortKey::Artist => t!("playlist.sort_artist"),
+        playlist::SortKey::Album => t!("playlist.sort_album"),
+        playlist::SortKey::FileName => t!("playlist.sort_file"),
+        playlist::SortKey::Path => t!("playlist.sort_folder"),
+        playlist::SortKey::Duration => t!("playlist.sort_length"),
+        playlist::SortKey::Reverse => t!("playlist.sort_reverse"),
+    }
+}
+
 /// A track's format in words: its codec, rate, channels and bits (unless
 /// the codec's name says them already: "PCM 16-bit").
 fn format_line(codec: &str, rate: u32, channels: usize, bits: Option<u32>) -> String {
     let bits = bits
         .filter(|b| !codec.contains(&format!("{b}-bit")) && !codec.contains(&format!("{b} bit")))
-        .map(|b| format!(", {b} bit"))
+        .map(|b| format!(", {}", t!("format.bit", bits = b)))
         .unwrap_or_default();
-    let s = if channels == 1 { "" } else { "s" };
-    format!("{codec}, {rate} Hz, {channels} channel{s}{bits}")
+    format!(
+        "{codec}, {rate} Hz, {}{bits}",
+        t!("format.channels", count = channels)
+    )
 }
 
 /// The card's line of a track's format: its codec, the bits (where the
@@ -8517,12 +8672,12 @@ fn faces_list(ui: &mut Ui, mode: &mut &'static str) {
     let mut last = None;
     for face in viz::FACES {
         if last != Some(face.group) && face.group != viz::Group::Off {
-            ui.label(RichText::new(face.group.name()).small().color(th().muted));
+            ui.label(RichText::new(face.group.label()).small().color(th().muted));
         } else if face.group == viz::Group::Off {
             ui.separator();
         }
         last = Some(face.group);
-        ui.selectable_value(mode, face.key, face.name);
+        ui.selectable_value(mode, face.key, viz::label(face.key));
     }
 }
 
@@ -8552,6 +8707,7 @@ mod tests {
 
     #[test]
     fn an_albums_tracks_come_under_its_head() {
+        crate::english_for_tests();
         let t = |path: &str, album: &str, artist: &str, ms: u64| Track {
             path: path.into(),
             album: album.into(),
@@ -8779,6 +8935,7 @@ mod tests {
 
     #[test]
     fn the_format_says_the_bits_once() {
+        crate::english_for_tests();
         assert_eq!(
             format_line("PCM 16-bit", 48_000, 2, Some(16)),
             "PCM 16-bit, 48000 Hz, 2 channels"

@@ -44,6 +44,17 @@ impl Group {
             Group::Off => "",
         }
     }
+
+    /// The group's name in the language in use.
+    pub fn label(self) -> String {
+        match self {
+            Group::Classic => t!("face_group.classic"),
+            Group::Analysis => t!("face_group.analysis"),
+            Group::Generative => t!("face_group.generative"),
+            Group::Spectral => t!("face_group.spectral"),
+            Group::Off => String::new(),
+        }
+    }
 }
 
 /// A face: its key (saved in axross's state), its name, its group, what
@@ -241,6 +252,29 @@ pub fn previous(key: &str) -> &'static str {
     let i = FACES.iter().position(|f| f.key == key).unwrap_or(0);
     let count = FACES.len() - 1; // without "off"
     FACES[(i.min(count - 1) + count - 1) % count].key
+}
+
+/// The face's name in the language in use (`face.<key>`; an unknown key is
+/// the first face's, as `name`).
+pub fn label(key: &str) -> String {
+    let key = find(key).map_or("spectrum", |f| f.key);
+    t!(format!("face.{key}").as_str())
+}
+
+/// A colour scheme's name (`SCHEMES`) in the language in use.
+pub fn scheme_label(key: &str, english: &str) -> String {
+    match key {
+        "classic" | "fire" | "ice" | "neon" | "mono" => t!(format!("scheme.{key}").as_str()),
+        _ => english.to_owned(),
+    }
+}
+
+/// A custom colour's name (`CUSTOM_COLOURS`) in the language in use.
+pub fn colour_label(key: &str, english: &str) -> String {
+    match key {
+        "background" | "low" | "high" | "peak" => t!(format!("colour.{key}").as_str()),
+        _ => english.to_owned(),
+    }
 }
 
 pub fn name(key: &str) -> &'static str {
@@ -1640,7 +1674,7 @@ fn one(f: &Frame<'_>, key: &'static str, state: &mut VizState, opacity: f32, sec
             f.painter.text(
                 f.rect.center(),
                 egui::Align2::CENTER_CENTER,
-                "Visualization off",
+                t!("viz.off"),
                 egui::FontId::proportional(14.0),
                 f.s.text(),
             );

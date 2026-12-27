@@ -493,8 +493,8 @@ fn loudness(f: &Frame<'_>, cv: &mut Canvas, st: &State) {
     let target_name = crate::state::LOUDNESS_TARGETS
         .iter()
         .find(|(t, _)| *t == f.loudness_target)
-        .map(|(_, n)| *n)
-        .unwrap_or("target");
+        .map(|(_, n)| crate::app::loudness_name(n))
+        .unwrap_or_else(|| t!("viz.target_default"));
     if graph.height() > 20.0 {
         let gy = graph.bottom()
             - (((f.loudness_target - LOUD_LOW) / -LOUD_LOW).clamp(0.0, 1.0)) * graph.height();
@@ -502,7 +502,11 @@ fn loudness(f: &Frame<'_>, cv: &mut Canvas, st: &State) {
             p,
             pos2(graph.left() + 4.0, gy - 2.0),
             Align2::LEFT_BOTTOM,
-            format!("target {:.0} LUFS - {target_name}", f.loudness_target),
+            t!(
+                "viz.target",
+                lufs = format!("{:.0}", f.loudness_target),
+                name = target_name
+            ),
             10.0,
             s.peak,
         );
@@ -510,7 +514,7 @@ fn loudness(f: &Frame<'_>, cv: &mut Canvas, st: &State) {
             p,
             pos2(graph.right() - 4.0, graph.top() + 2.0),
             Align2::RIGHT_TOP,
-            "short-term, the last minute",
+            t!("viz.short_term"),
             10.0,
             s.text(),
         );
@@ -553,7 +557,7 @@ fn loudness(f: &Frame<'_>, cv: &mut Canvas, st: &State) {
         p,
         pos2(right.left(), y),
         Align2::LEFT_TOP,
-        "integrated (EBU R128)",
+        t!("viz.integrated"),
         11.0,
         s.text(),
     );
@@ -567,10 +571,10 @@ fn loudness(f: &Frame<'_>, cv: &mut Canvas, st: &State) {
             s.text(),
         ),
         (
-            format!("LRA {} LU · measured {}", db(m.range), clock(m.seconds)),
+            t!("viz.lra", range = db(m.range), time = clock(m.seconds)),
             s.text(),
         ),
-        (format!("True peak {} dBTP", db(m.true_peak)), tp_colour),
+        (t!("viz.true_peak", db = db(m.true_peak)), tp_colour),
     ];
     if row >= 9.0 {
         for (text, colour) in lines {
@@ -895,9 +899,9 @@ fn overview(f: &Frame<'_>, cv: &mut Canvas, st: &State) {
             }
         });
         let text = if f.overview.is_some() {
-            "Reading the track…"
+            t!("viz.reading")
         } else {
-            "What was heard, the last 20 s"
+            t!("viz.heard")
         };
         label(
             p,
@@ -993,7 +997,10 @@ fn overview(f: &Frame<'_>, cv: &mut Canvas, st: &State) {
             p,
             r.center_top(),
             Align2::CENTER_TOP,
-            format!("Reading the track… {:.0} %", view.done * 100.0),
+            t!(
+                "viz.reading_done",
+                percent = format!("{:.0}", view.done * 100.0)
+            ),
             11.0,
             s.text(),
         );
@@ -1150,11 +1157,11 @@ fn chroma(f: &Frame<'_>, cv: &mut Canvas, st: &mut State, dt: f32) {
     // the key and how sure it is (a "?" until it is)
     let (root, minor, sure) = st.key;
     let name = if sure >= KEY_SURE {
-        format!(
-            "{} {}",
-            fine::NOTE_NAMES[root],
-            if minor { "minor" } else { "major" }
-        )
+        if minor {
+            t!("viz.key_minor", note = fine::NOTE_NAMES[root])
+        } else {
+            t!("viz.key_major", note = fine::NOTE_NAMES[root])
+        }
     } else {
         "key ?".to_owned()
     };

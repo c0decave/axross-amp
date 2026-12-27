@@ -13,6 +13,8 @@ use std::sync::atomic::{AtomicUsize, Ordering};
 use std::time::Duration;
 
 /// What is to be written.
+// (the settings are the large one: a job is sent once in a while, boxing them would only add a step)
+#[allow(clippy::large_enum_variant)]
 pub enum Job {
     /// The player's state, and its playlist then (by its paths: the window's
     /// `list_key`).
@@ -85,7 +87,7 @@ impl Saver {
                         }
                     }
                     let fail = |what: &str, e: std::io::Error| {
-                        let _ = etx.send(format!("Cannot save {what}: {e}"));
+                        let _ = etx.send(t!("save.failed", what = what, why = e.to_string()));
                     };
                     if let Some((s, version)) = pending.state {
                         w.fetch_add(1, Ordering::Relaxed);

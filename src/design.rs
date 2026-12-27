@@ -89,6 +89,18 @@ pub struct Design {
     pub suggests: &'static str,
 }
 
+impl Design {
+    /// The design's name in the language in use.
+    pub fn label(&self) -> String {
+        t!(format!("design.{}.name", self.key).as_str())
+    }
+
+    /// The line on its character in the language in use.
+    pub fn description(&self) -> String {
+        t!(format!("design.{}.character", self.key).as_str())
+    }
+}
+
 const NONE: Extras = Extras {
     lcd: false,
     reels: false,

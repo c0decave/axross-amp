@@ -459,7 +459,7 @@ pub fn move_sound(
                 .map(|c| c.active_profile.clone())
                 .unwrap_or_default();
             if cancel.load(Ordering::Relaxed) {
-                return Err("the view was closed".into());
+                return Err(t!("display.err.view_closed"));
             }
             // (never a profile switched that is on already: its sink is
             // waited for)
@@ -481,13 +481,13 @@ pub fn move_sound(
             for _ in 0..15 {
                 if cancel.load(Ordering::Relaxed) {
                     undo();
-                    return Err("the view was closed".into());
+                    return Err(t!("display.err.view_closed"));
                 }
                 let now = crate::mixer::refresh()?;
                 if let Some(SoundOn::Sink(sink)) = sound_on_among(m, monitors, &now) {
                     if cancel.load(Ordering::Relaxed) {
                         undo();
-                        return Err("the view was closed".into());
+                        return Err(t!("display.err.view_closed"));
                     }
                     return Ok(Moved {
                         sink,
@@ -498,11 +498,11 @@ pub fn move_sound(
                 std::thread::sleep(std::time::Duration::from_millis(200));
             }
             undo();
-            Err(format!("no output came for {profile}"))
+            Err(t!("display.err.no_output", profile = profile.as_str()))
         }
-        None => Err(format!(
-            "no sound output that is surely {}'s (choose it in the Mixer tab)",
-            m.connector
+        None => Err(t!(
+            "display.err.no_sure_output",
+            connector = m.connector.as_str()
         )),
     }
 }
