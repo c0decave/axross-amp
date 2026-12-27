@@ -801,8 +801,11 @@ impl App {
 
     /// The app with its state in `setup.config_dir`.
     pub fn with_setup(cc: &eframe::CreationContext<'_>, args: Vec<String>, setup: Setup) -> Self {
-        if let Some(language) = setup.language {
-            crate::i18n::load(crate::CATALOGS, language);
+        match setup.language {
+            Some(language) => crate::load_language(language),
+            // (the player's main has chosen its language already; a program
+            // that makes the window without it gets the system's)
+            None => crate::ensure_language(),
         }
         style(&cc.egui_ctx);
         // (egui's own Quit keys off: Ctrl+Q - with Shift or Alt as well -

@@ -31,7 +31,28 @@ pub fn start_language(cli: Option<i18n::Lang>, setting: &str) -> i18n::Lang {
     let over = cli
         .map(|l| l.code().to_string())
         .or_else(|| (setting != "auto").then(|| setting.to_string()));
-    i18n::init(CATALOGS, over.as_deref())
+    let lang = i18n::init(CATALOGS, over.as_deref());
+    LANGUAGE_READY.store(true, std::sync::atomic::Ordering::SeqCst);
+    lang
+}
+
+/// Whether the catalogs are loaded (the player's main loads them at its start).
+static LANGUAGE_READY: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(false);
+
+/// The catalogs loaded with `lang` chosen (a window made by a test or by a
+/// program that chooses its language itself).
+pub fn load_language(lang: i18n::Lang) {
+    i18n::load(CATALOGS, lang);
+    LANGUAGE_READY.store(true, std::sync::atomic::Ordering::SeqCst);
+}
+
+/// The catalogs loaded in the system's language (German where it is none of
+/// the four), unless a language was chosen already: for a program that makes
+/// the window without the player's `main` (the Android app).
+pub fn ensure_language() {
+    if !LANGUAGE_READY.load(std::sync::atomic::Ordering::SeqCst) {
+        start_language(None, "auto");
+    }
 }
 
 /// A language chosen in the settings (`auto`: the system's, else German)
@@ -46,7 +67,7 @@ pub fn apply_language(setting: &str) {
 /// texts; the language is process-wide, so it is set once, never swapped).
 pub fn english_for_tests() {
     static ONCE: std::sync::Once = std::sync::Once::new();
-    ONCE.call_once(|| i18n::load(CATALOGS, i18n::Lang::En));
+    ONCE.call_once(|| load_language(i18n::Lang::En));
 }
 
 pub mod analyzer;
