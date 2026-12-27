@@ -1,0 +1,863 @@
+# command line
+cli.help.usage	axross-amp [--foreground] [--new-instance] [--lang de|en|pl|es] [PLIK|FOLDER|PLAYLISTA|URL ...]\n       axross-amp --help | --version | --adapters
+cli.help.about	Odtwarza lokalne pliki audio (MP3, FLAC, Ogg Vorbis, Opus, AAC / M4A, ALAC, WAV, AIFF, CAF),\nfoldery i playlisty M3U / PLS oraz radio internetowe pod adresem http(s).\nKarta Mikser steruje serwerem dźwięku (pactl), karta Bluetooth – BlueZ.\nDziałający już odtwarzacz (Linux) przejmuje pliki z drugiego uruchomienia;\n--new-instance uruchamia mimo to kolejny.
+cli.help.detach	Uruchomiony z terminala przechodzi w tło, a znak zachęty wraca;\nzapisuje do ~/.cache/axross-amp/detached.log (macOS:\n~/Library/Caches/axross-amp/detached.log). Start, który nie powiedzie się w ciągu dwóch\nsekund, jest zgłaszany tam i od razu (kod wyjścia 1); start trwający dłużej niż dwie\nsekundy toczy się dalej w tle i mówi o tym (kod wyjścia 0).\n--foreground (-F) zostawia go w terminalu, tak samo --debug.
+cli.help.options	--version podaje wersję, --help (-h) ten tekst, --adapters każdą znalezioną\nkartę graficzną i tę, którą okno wykorzysta do rysowania. (--self-test i --after-update należą\ndo aktualizatora: nowe wydanie uruchomione raz przed podmianą oraz start\npo „Uruchom ponownie teraz”.)
+cli.help.lang	--lang de|en|pl|es wybiera język tekstów (tak samo pozycja Język w Opcjach\ni zmienna AXROSS_LANG); bez żadnego z nich decyduje język systemu,\na jeśli to żaden z czterech – niemiecki.
+cli.help.log	Dziennik to ~/.local/state/axross-amp/logs/axross-amp.log (macOS:\n~/Library/Logs/axross-amp, Windows: %LOCALAPPDATA%\\axross-amp\\logs), obok niego\ncrash.log: wiersz dla każdego uruchomienia i każdej paniki oraz stos każdego\nwątku po kill -USR1 <pid> lub gdy okno przez 5 s nie odpowiada.\n--debug zapisuje więcej, także w terminalu. (Dziennik pozostaje po angielsku.)
+cli.help.gpu	Na laptopie z Linuksem z dwiema kartami graficznymi Opcje -> Grafika -> Wysoka wydajność\n(lub Automatycznie na maszynie bez baterii) żąda karty dedykowanej\nprzez PRIME render offload; okno, którego nie da się na niej utworzyć, powstaje\nponownie na zintegrowanej.
+cli.help.keys	Klawisze: Space odtwarzanie / pauza, Left / Right przewijanie o 5 s (Shift: 30 s), Ctrl+Left /\nRight poprzedni / następny, Up / Down lub + / - głośność, Home początek utworu,\nM wyciszenie, N następny, P poprzedni, V / Shift+V następna / poprzednia wizualizacja,\nJ / L 15 s wstecz / do przodu, D obrazy na innym ekranie, F11 pełny ekran,\nEsc wyjście z pełnego ekranu lub z dużego obrazu (albo zamyka okno dialogowe,\nwidok ekranu), Ctrl+F filtr playlisty;\nna playliście Ctrl+Up / Down wybierają utwór, Alt+Up / Down przesuwają go, Enter\nodtwarza go, Delete usuwa go, Ctrl+Z cofa.\nKółko myszy przewija nad pozycją i ustawia głośność nad suwakiem.
+cli.msg.lang_invalid	axross-amp: --lang wymaga jednej z wartości de, en, pl, es (nie „{value}”)
+cli.msg.window_cannot_open	axross-amp: nie można otworzyć okna: {why}
+cli.msg.library_missing	{library} nie jest zainstalowana (Debian i Ubuntu: {debian}, Fedora: {fedora}, Arch: {arch})
+cli.msg.dedicated_failed	axross-amp: nie udało się utworzyć okna na dedykowanej karcie graficznej; ponowna próba na zintegrowanej
+# start in the background
+cli.msg.log_unwritable	axross-amp: nie można zapisać dziennika {log} – uruchomiono na pierwszym planie
+cli.msg.background_failed	axross-amp: nie udało się uruchomić w tle ({error}) – uruchomiono tutaj
+cli.msg.start_failed	axross-amp nie mógł się uruchomić:
+cli.msg.start_failed_log	(dziennik: {log}; --foreground uruchamia go tutaj)
+cli.msg.starting_background	axross-amp uruchamia się w tle (jego dziennik: {log})
+# status line and notices
+status.add_failed	Nie można dodać: {why}
+status.adding.one	Dodawanie… znaleziono {count} utwór
+status.adding.few	Dodawanie… znaleziono {count} utwory
+status.adding.many	Dodawanie… znaleziono {count} utworów
+status.adding.other	Dodawanie… znaleziono {count} utworu
+status.nothing_to_add	Nie ma nic do dodania.
+status.added	Dodano: {n}
+status.added_skipped	Dodano: {n}, pominięto: {skipped} (to nie audio)
+status.already_in_playlist	{n} już na playliście (nie dodano ponownie)
+status.playlist_full	playlista mieści najwyżej {max} utworów – resztę pominięto
+status.undone.one	Cofnięto: playlista ma znowu {count} utwór.
+status.undone.few	Cofnięto: playlista ma znowu {count} utwory.
+status.undone.many	Cofnięto: playlista ma znowu {count} utworów.
+status.undone.other	Cofnięto: playlista ma znowu {count} utworu.
+status.removed.one	Usunięto {count} – Ctrl+Z go przywraca.
+status.removed.few	Usunięto {count} – Ctrl+Z je przywraca.
+status.removed.many	Usunięto {count} – Ctrl+Z je przywraca.
+status.removed.other	Usunięto {count} – Ctrl+Z je przywraca.
+status.cleared.one	Usunięto {count} utwór – Ctrl+Z go przywraca.
+status.cleared.few	Usunięto {count} utwory – Ctrl+Z je przywraca.
+status.cleared.many	Usunięto {count} utworów – Ctrl+Z je przywraca.
+status.cleared.other	Usunięto {count} utworu – Ctrl+Z je przywraca.
+status.connecting	Łączenie z {host}…
+status.end_of_playlist	Koniec playlisty
+status.sleep_paused	Wyłącznik czasowy wstrzymał muzykę.
+status.sleep_stopped	Wyłącznik czasowy zatrzymał muzykę na końcu utworu.
+status.cannot_play_skipped	Nie można odtworzyć {name}: {message} – pominięto.
+status.cannot_play_none	Nie można odtworzyć {name}: {message}. Żadnego utworu z listy nie dało się odtworzyć.
+status.cannot_play	Nie można odtworzyć {name}: {message}
+status.playlist_taken_over	Playlistę zmienił inny program: przejęto zmiany.
+status.font_damaged	Czcionka systemowa jest uszkodzona i nie jest już używana.
+# sleep timer, crossfade, loudness, replaygain
+sleep.label_end	Wyłącznik: koniec utworu
+sleep.label_min	Wyłącznik: {min} min
+menu.more.sleep	Wyłącznik czasowy
+menu.more.sleep_off	Wyłączony
+menu.more.sleep_minutes	{n} minut
+menu.more.sleep_end	Na końcu utworu
+menu.more.crossfade	Przenikanie utworów
+menu.more.crossfade_seconds	sekundy
+menu.more.crossfade_off	wył.
+menu.more.crossfade_name	Sekundy przenikania
+menu.more.crossfade_note	Utwór płynnie przechodzi w następny – nigdy wewnątrz albumu, który gra bez przerw.
+menu.more.fade_on_skip	Wyciszaj przy zmianie utworu (1 s)
+menu.more.loudness	Docelowa głośność
+menu.more.loudness_item	{target} LUFS – {name}
+loudness.broadcast	EBU R128 (radio i telewizja)
+loudness.podcasts	podcasty
+loudness.streaming	streaming
+menu.more.replaygain	ReplayGain
+menu.more.rg_off	Wyłączony
+menu.more.rg_track	Wzmocnienie utworu
+menu.more.rg_album	Wzmocnienie albumu
+menu.more.rg_untagged	Bez tagów dB
+menu.more.rg_preamp	Przedwzmacniacz dB
+menu.more.rg_note	Wyrównuje głośność utworów według znaczników ReplayGain (po chwili: to, co już zdekodowano, gra jak wcześniej).
+menu.more.details	Szczegóły utworu…
+menu.more.mixer	Mikser dźwięku…
+# track details window
+details.title	Szczegóły utworu
+details.location	Lokalizacja
+details.stream_later	Strumień: jego szczegóły pojawią się podczas odtwarzania.
+details.reading	Odczytywanie…
+details.cannot_read	Nie można odczytać
+details.title_field	Tytuł
+details.artist	Wykonawca
+details.album	Album
+details.album_artist	Wykonawca albumu
+details.track	Numer utworu
+details.date	Data
+details.genre	Gatunek
+details.station	Stacja
+details.station_genre	Gatunek stacji
+details.length	Długość
+details.format	Format
+details.kbit	{kbps} kbit/s
+details.gain_peak	{gain} dB, szczyt {peak}
+details.gain	{gain} dB
+details.rg_track	ReplayGain (utwór)
+details.rg_album	ReplayGain (album)
+details.playing	Teraz gra
+# no sound, bluetooth hold notes
+banner.no_sound	⚠ Brak dźwięku – {why}
+banner.retry	Spróbuj ponownie
+status.no_sound	Brak dźwięku – {why}
+bluetooth.hold.no_server	Cichy strumień nie jest utrzymywany: nie można zapytać serwera dźwięku, który to wyjście tego urządzenia ({why}), a odtwarzacz nie zgaduje.
+bluetooth.hold.other_default	Odtwarzacz gra na wyjściu domyślnym, a to inne urządzenie ({sink}): żaden cichy strumień nie powstrzymuje tego urządzenia przed uśpieniem. Ustaw je jako wyjście domyślne albo użyj „Użyj jako wyjścia audio”.
+bluetooth.hold.none_name	brak
+bluetooth.hold.other_output	Odtwarzacz gra na innym wyjściu (albo wyjścia tego urządzenia jeszcze nie ma): żaden cichy strumień nie powstrzymuje urządzenia przed uśpieniem. Robi to „Użyj jako wyjścia audio”.
+bluetooth.not_here	Urządzenia Bluetooth są tu łączone przez BlueZ, usługę Bluetooth systemu Linux. W tym systemie sparuj je i połącz w ustawieniach systemu; pojawią się wtedy jako wyjścia na karcie Mikser.
+dialog.open.title	Otwórz
+dialog.open.filter	Audio i playlisty
+# visualizations (faces) and their groups; keys face.<key> are built at run time
+face.spectrum	Widmo
+face.mirror	Widmo lustrzane
+face.radial	Widmo promieniste
+face.line	Widmo liniowe
+face.led	Korektor LED
+face.particles	Kolumny cząstek
+face.polar	Widmo biegunowe
+face.waterfall	Wodospad
+face.ridges	Linie grzbietowe
+face.terrain	Teren widma
+face.ring	Pierścień 3D
+face.bells	Krzywe dzwonowe
+face.ribbon	Wstęga fal
+face.kaleidoscope	Kalejdoskop
+face.scope	Oscyloskop
+face.lissajous	Oscyloskop stereo
+face.vu	Wskaźnik VU
+face.starfield	Pole gwiazd
+face.analyzer	Analizator widma
+face.loudness	Głośność (EBU R128)
+face.phase	Faza i szerokość
+face.goniometer	Goniometr
+face.overview	Przegląd przebiegu
+face.chroma	Chromagram
+face.pianoroll	Piano roll
+face.mel	Spektrogram melowy
+face.cover	Okładka
+face.plasma	Ciecz
+face.fire	Ogień
+face.metaballs	Metaballs
+face.aurora	Zorza polarna
+face.flowfield	Pole przepływu
+face.synthwave	Synthwave
+face.tunnel	Tunel
+face.galaxy	Galaktyka
+face.julia	Zbiór Julii
+face.reaction	Reakcja-dyfuzja
+face.milkdrop	Sprzężenie zwrotne
+face.flyover	Przelot
+face.skyline	Panorama miasta
+face.isometric	Słupki izometryczne
+face.helix	Helisa DNA
+face.spirograph	Spirograf
+face.morph	Morfing wielokątów
+face.crystals	Kryształy
+face.moire	Efekt mory
+face.beatrings	Pierścienie rytmu
+face.smoke	Dym
+face.typography	Typografia kinetyczna
+face.orbits	Orbity
+face.filaments	Kula plazmowa
+face.tree	Drzewo fraktalne
+face.water	Powierzchnia wody
+face.constellation	Gwiazdozbiór
+face.attractor	Dziwny atraktor
+face.bokeh	Bokeh
+face.cymatics	Cymatyka
+face.contours	Mapa warstwicowa
+face.knot	Węzeł toroidalny
+face.sunflower	Słonecznik
+face.circlewave	Przebieg kołowy
+face.bouncing	Skaczące piłki
+face.globe	Globus widma
+face.honeycomb	Korektor plastra miodu
+face.spiral	Spirala wysokości dźwięku
+face.vinyl	Płyta winylowa widma
+face.radar	Radar
+face.pendulum	Fala wahadeł
+face.rain	Deszcz widma
+face.off	Wyłączone
+face_group.classic	Klasyczne
+face_group.analysis	Analiza
+face_group.generative	Generatywne
+face_group.spectral	Spektralne
+# designs and themes; keys design.<key>.name|character and theme.<key>.name|character are built at run time
+design.modern.name	Nowoczesny
+design.modern.character	Współczesny: karty, zaokrąglone rogi, kolor okładki.
+design.zen.name	Zen
+design.zen.character	Jedna spokojna kolumna, dużo miejsca, elementy sterujące pojawiają się, gdy są potrzebne.
+design.rack.name	Wieża hi-fi
+design.rack.character	Komponent z 1979 roku: szczotkowane aluminium, wyświetlacz LCD, wskazówki VU, pokrętło.
+design.desktop90.name	Pulpit z lat 90.
+design.desktop90.character	Zwarty pasek z fazowanymi krawędziami, mała czcionka, playlista we własnym panelu.
+design.cassette.name	Magnetofon kasetowy
+design.cassette.character	Okienko taśmy z obracającymi się szpulami, przyciski jak klawisze fortepianu, licznik.
+design.terminal.name	Terminal
+design.terminal.character	Czcionka stałej szerokości, ramki ze znaków, paski ze znaków; najpierw klawisze.
+design.brutalist.name	Brutalistyczny
+design.brutalist.character	Surowy: grube czarne ramki, duża czcionka, twarda siatka, bez krzywizn i cieni.
+design.glass.name	Szkło
+design.glass.character	Tafle matowego szkła nad okładką, miękkie refleksy.
+design.soft.name	Miękki
+design.soft.character	Neumorficzny: wszystko wytłoczone z jednego miękkiego materiału.
+design.collage.name	Kolaż
+design.collage.character	Zin: wycięty papier, przyklejony krzywo, pismo wszelkiego rodzaju – każdy element sterujący wciąż w zasięgu.
+theme.midnight.name	Północ
+theme.midnight.character	Nocne niebo nad miastem: głęboka granatowa czerń, jeden wyraźny błękit.
+theme.paper.name	Papier
+theme.paper.character	Papier drukarski: ciepła biel, atramentowo-niebieskie akcenty, ołówkowe szarości.
+theme.frost.name	Mróz
+theme.frost.character	Arktyczny poranek: łupek i śnieg, błękit zamarzniętego jeziora.
+theme.dusk.name	Zmierzch
+theme.dusk.character	Solarized o zachodzie słońca: głębokie morskie tło, ciepłe złoto i chłodny cyjan.
+theme.synthwave.name	Nocna jazda
+theme.synthwave.character	Nocna jazda w 1986 roku: głęboki fiolet, magenta i odrobina cyjanu.
+theme.forest.name	Las
+theme.forest.character	Pod baldachimem liści: głębokie zielenie, mech, bursztynowa lampa.
+theme.espresso.name	Espresso
+theme.espresso.character	Kawiarnia przed zamknięciem: palone brązy, blask kremy.
+theme.ocean.name	Ocean
+theme.ocean.character	Głęboka woda: granat i morski błękit, szkło morskie łapiące światło.
+theme.sakura.name	Sakura
+theme.sakura.character	Kwiat wiśni w wiosennym świetle: łagodny róż, śliwkowy atrament.
+theme.studio.name	Studio
+theme.studio.character	Konsoleta mikserska: skala szarości, jedno pomarańczowe światło sygnałowe.
+theme.daylight.name	Światło dzienne
+theme.daylight.character	Jasne studio przy oknie: chłodna biel, grafit, spokojny morski błękit.
+theme.contrast.name	Wysoki kontrast
+theme.contrast.character	Dla słabo widzących: czerń i biel, żółty dla wybranego elementu, gruba obwódka fokusu.
+# display view
+display.showing	Obrazy są pokazywane na ekranie {label}
+display.moving_sound	{said} – przenoszenie dźwięku tam…
+display.sound_stays	{said} – dźwięk zostaje tutaj: {connector} nie przesyła dźwięku
+display.not_connected	{connector} nie jest podłączony
+display.back_here	Obrazy wróciły tutaj
+display.disconnected	{what} odłączono: obrazy wróciły tutaj
+display.showing_with_sound	Obrazy są pokazywane na ekranie {label}, z dźwiękiem
+display.showing_sound_stays	Obrazy są pokazywane na ekranie {label} – dźwięk zostaje tutaj: {why}
+display.two_named	Dwa ekrany nazywają się {name}: obrazy zostają tutaj – wybierz jeden w ⚙ → Pokaż na ekranie
+display.none_known	Nie znaleziono tu innego ekranu
+display.with_sound	Z dźwiękiem (HDMI, DisplayPort)
+display.this_window	{label} – tego okna
+display.bring_back	Przywróć obrazy (D)
+display.none_connected	Nie podłączono innego ekranu
+window.title_display	axross-amp – {connector}
+window.title_picture	axross-amp – Wizualizacja
+picture.accessible	Wizualizacja: {name}
+picture.hover_detached	{name} – kliknięcie: następna wizualizacja, dwukrotne kliknięcie (lub F11): pełny ekran, prawy przycisk: wizualizacje i opcje
+picture.hover_big	{name} – kliknięcie: następna wizualizacja, dwukrotne kliknięcie lub Esc: normalny rozmiar, prawy przycisk: opcje
+picture.hover_normal	{name} – kliknięcie: następna wizualizacja, dwukrotne kliknięcie (lub F11): większy obraz, prawy przycisk: opcje
+# top bar, tabs
+tab.player	Odtwarzacz
+tab.mixer	Mikser
+menu.quit	Zakończ
+tooltip.quit_tab	Zamknij odtwarzacz ({keys}) – z pytaniem, gdy trwa zapis aktualizacji
+tooltip.quit_menu	Zamyka odtwarzacz – z pytaniem, gdy trwa zapis aktualizacji
+button.files	Pliki
+button.folder	Folder
+button.url	URL
+tooltip.add_files	Dodaj pliki i playlisty
+tooltip.add_folder	Dodaj folder wraz z całą zawartością
+tooltip.add_url	Dodaj radio internetowe lub plik na serwerze WWW
+visual.name	Wizualizacja
+# the gear menu
+menu.gear.detached	Obraz w osobnym oknie
+menu.gear.fullscreen	Pełny ekran (F11)
+menu.gear.playlist	Pokaż playlistę
+menu.gear.display	Pokaż na ekranie
+menu.gear.design	Wygląd
+menu.gear.theme	Motyw
+menu.gear.colours	Kolory
+menu.gear.options	Opcje
+design.suggested	{name}, jak sugeruje wygląd
+theme.shade_dark	ciemny
+theme.shade_light	jasny
+theme.hover	{character} ({shade})
+theme.follow	Podążaj za jasnym lub ciemnym trybem pulpitu
+theme.follow_pair	Jasny: {light} · Ciemny: {dark}
+theme.cover_accent	Akcent z okładki (dopasowany do czytelności)
+theme.faces_suggested	Wizualizacje w kolorach „{name}”, jak sugeruje motyw
+colours.from_cover	Z okładki, jeśli jest
+colours.follow_theme	Zgodnie z motywem
+colours.custom	Własne
+colours.colour_name	Kolor: {name}
+colours.red_ground	Nasycone czerwone tło jest pokazywane ciemniej: inaczej to, co się na nim porusza, błyskałoby na czerwono.
+scheme.classic	Klasyczny
+scheme.fire	Ogień
+scheme.ice	Lód
+scheme.neon	Neon
+scheme.mono	Mono
+colour.background	Tło
+colour.low	Cicho
+colour.high	Głośno
+colour.peak	Szczyty
+# options menu
+options.motion	Ruch
+options.motion_calm	Spokojny – spokojniejszy, mniej błysków (domyślnie)
+options.motion_intense	Intensywny…
+options.motion_reduced	Pulpit wymaga ograniczenia ruchu
+options.waterfall	Wodospad: gładki, wysoka rozdzielczość (inaczej słupki axross)
+options.classic_plus	Pole gwiazd i oscyloskop stereo: smugi i poświata (inaczej tak, jak rysuje je axross)
+options.scroll_titles	Przesuwaj tytuły, które się nie mieszczą (kliknięcie je zatrzymuje)
+options.scroll_titles_off	Wyłączone: skrócone do wielokropka, cały tytuł w podpowiedzi
+options.covers	Okładki dla utworów bez okładki
+options.covers_generated	Generowane
+options.covers_generated_hint	Jeden ze 100 obrazów przygotowanych do tego celu – dla utworu zawsze ten sam, jeden dla albumu
+options.covers_none	Brak (jak dawniej)
+options.bars	Słupki
+options.smoothing	Wygładzanie %
+options.smoothing_hint	Co najmniej 75 %: mniejsze wygładzanie powoduje błyski (światłoczułość)
+options.peak_fall	Opadanie szczytów %/s
+options.peak_fall_hint	Najwyżej 100 %/s: szybsze opadanie powoduje błyski (światłoczułość)
+options.frame_rate	Limit liczby klatek
+options.hide_cursor	Ukryj wskaźnik myszy w trybie pełnoekranowym
+options.language	Język
+options.language_auto	System
+options.graphics	Grafika
+graphics.auto_hint	Na urządzeniu z baterią karta zintegrowana, na urządzeniu bez baterii – dedykowana; adapter programowy tylko tam, gdzie nie ma GPU
+graphics.saving_hint	Karta zintegrowana, jeśli jest, także na komputerze stacjonarnym
+graphics.high_hint	Karta dedykowana, jeśli jest
+graphics.status_now	Grafika: {name} (tak jak teraz).
+graphics.status_next	Grafika: {name} – zostanie użyta przy następnym uruchomieniu.
+graphics.in_use	W użyciu: {adapter}
+graphics.software	Adapter programowy: wizualizacje shaderowe rysuje procesor.
+graphics.next_start	Zostanie użyte przy następnym uruchomieniu.
+graphics.pref_auto	Automatycznie
+graphics.pref_saving	Oszczędzanie energii
+graphics.pref_high	Wysoka wydajność
+# the file dialog (egui-file-dialog labels; the icons are put before them in the code)
+filedialog.title_select_directory	Wybierz folder
+filedialog.title_select_file	Otwórz plik
+filedialog.title_select_multiple	Wybierz wiele
+filedialog.title_save_file	Zapisz plik
+filedialog.cancel	Anuluj
+filedialog.overwrite	Nadpisz
+filedialog.reload	Odśwież
+filedialog.working_directory	Przejdź do folderu roboczego
+filedialog.select_all	Zaznacz wszystko
+filedialog.show_hidden	Pokaż ukryte
+filedialog.show_system_files	Pokaż pliki systemowe
+filedialog.heading_pinned	Przypięte
+filedialog.heading_places	Miejsca
+filedialog.heading_devices	Urządzenia
+filedialog.heading_removable_devices	Urządzenia wymienne
+filedialog.home_dir	Katalog domowy
+filedialog.desktop_dir	Pulpit
+filedialog.documents_dir	Dokumenty
+filedialog.downloads_dir	Pobrane
+filedialog.audio_dir	Muzyka
+filedialog.pictures_dir	Obrazy
+filedialog.videos_dir	Filmy
+filedialog.pin_folder	Przypnij
+filedialog.unpin_folder	Odepnij
+filedialog.rename_pinned_folder	Zmień nazwę
+filedialog.selected_directory	Wybrany folder:
+filedialog.selected_file	Wybrany plik:
+filedialog.selected_items	Wybrane elementy:
+filedialog.file_name	Nazwa pliku:
+filedialog.file_filter_all_files	Wszystkie pliki
+filedialog.save_extension_any	Dowolne
+filedialog.open_button	Otwórz
+filedialog.save_button	Zapisz
+filedialog.cancel_button	Anuluj
+filedialog.overwrite_file_modal_text	już istnieje. Czy chcesz go nadpisać?
+filedialog.err_empty_folder_name	Nazwa folderu nie może być pusta
+filedialog.err_empty_file_name	Nazwa pliku nie może być pusta
+filedialog.err_directory_exists	Folder o tej nazwie już istnieje
+filedialog.err_file_exists	Plik o tej nazwie już istnieje
+# player: card, empty state, position, equalizer, playlist
+player.up_next	Następny
+player.nothing_playing	Nic nie gra
+player.lcd_track	Utwór {track}, {time}
+player.live	na żywo
+player.position	Pozycja
+player.seek_hint	Przewijanie: przeciągnij, kliknij, kółko myszy, ←/→ (Shift: 30 s), J/L (15 s)
+empty.drop	Upuść muzykę tutaj
+empty.hint	Pliki, foldery i playlisty – albo otwórz je lub podaj adres URL radia
+empty.open_files	Otwórz pliki…
+empty.open_folder	Otwórz folder…
+empty.add_url	Dodaj URL…
+empty.key_play	odtwarzanie / pauza
+empty.key_seek	przewijanie (Shift: 30 s)
+empty.key_next_prev	następny / poprzedni
+empty.key_picture	następny obraz
+empty.key_fullscreen	obraz na pełnym ekranie
+empty.key_find	szukaj na playliście
+lower.playlist	Playlista  {n} · {length}
+lower.playlist_short	Playlista  {n}
+lower.equalizer	Korektor
+lower.equalizer_off	Korektor (wył.)
+tooltip.playlist	Playlista
+tooltip.equalizer	Dziesięciopasmowy korektor
+eq.on	Włączony
+eq.on_hint	Włącz lub wyłącz korektor
+eq.preset_name	Ustawienie korektora
+eq.band_name	Korektor {band}
+eq.preset.flat	Płaski
+eq.preset.bass	Podbicie basów
+eq.preset.treble	Podbicie wysokich tonów
+eq.preset.vocal	Wokal
+eq.preset.loudness	Loudness
+eq.preset.rock	Rock
+eq.preset.custom	Własne
+playlist.save	Zapisz…
+playlist.save_hint	Zapisz jako playlistę M3U
+playlist.undo	Cofnij
+playlist.undo_hint	Przywróć usunięte elementy (Ctrl+Z)
+playlist.clear	Wyczyść
+playlist.filter_hint	Filtruj (Ctrl+F)
+playlist.filter_name	Filtruj playlistę
+playlist.sort	Sortuj
+playlist.sort_hint	Posortuj playlistę
+playlist.sort_title	Według tytułu
+playlist.sort_artist	Według wykonawcy
+playlist.sort_album	Według albumu
+playlist.sort_file	Według nazwy pliku
+playlist.sort_folder	Według folderu
+playlist.sort_length	Według długości
+playlist.sort_reverse	Odwróć kolejność
+playlist.shown	Pokazano {shown} z {total}
+playlist.next_place	następny {n}
+playlist.row_play	Odtwórz
+playlist.row_play_next	Odtwórz jako następny
+playlist.row_remove	Usuń
+playlist.row_details	Szczegóły…
+playlist.row_cannot_play	{path}\nNie można odtworzyć: {why}
+playlist.queued	{count} do odtworzenia jako następne
+playlist.album_tracks.one	{count} utwór
+playlist.album_tracks.few	{count} utwory
+playlist.album_tracks.many	{count} utworów
+playlist.album_tracks.other	{count} utworu
+big.normal_size	Normalny rozmiar
+big.normal_size_hint	Esc lub dwukrotne kliknięcie obrazu
+big.hide_playlist	Ukryj playlistę
+big.show_playlist	Pokaż playlistę
+# dialogs
+dialog.update.title	Trwa aktualizacja
+dialog.update.keep	Czekaj dalej
+dialog.update.quit	Zakończ teraz
+dialog.intense.title	Intensywny ruch
+dialog.intense.heading	Ostrzeżenie o światłoczułości
+dialog.intense.body	Intensywny ruch sprawia, że obrazy są szybsze i żywsze, z większym ruchem w rytm muzyki. U niewielkiej części osób migające światło lub wzory wywołują napady; niektórzy nie wiedzą, że są na nie narażeni. Nie ma gwarancji, że obrazy przy każdej muzyce pozostaną poniżej trzech błysków na sekundę i będą wolne od migoczących pasów – w obu trybach ruchu. Jeśli ty lub ktoś, kto patrzy, macie padaczkę albo źle się czujecie, wyłącz obrazy.
+dialog.intense.calm	Pozostań przy spokojnym
+dialog.intense.use	Użyj intensywnego ruchu
+dialog.url.title	Dodaj strumień
+dialog.url.prompt	Radio internetowe lub plik audio na serwerze WWW (http / https):
+dialog.url.name	Adres URL strumienia
+dialog.url.add	Dodaj i odtwórz
+status.saved	Zapisano {path}
+status.save_failed	Nie można zapisać playlisty: {why}
+format.bit	{bits} bity
+format.channels.one	{count} kanał
+format.channels.few	{count} kanały
+format.channels.many	{count} kanałów
+format.channels.other	{count} kanału
+# transport keys, volume, designs
+transport.prev	Poprzedni
+transport.prev_word	wstecz
+transport.prev_hint	Poprzedni utwór (P)
+transport.back15	15 s wstecz
+transport.back15_hint	15 sekund wstecz (J)
+transport.pause	Pauza
+transport.pause_word	pauza
+transport.play	Odtwarzaj
+transport.play_word	play
+transport.play_hint	Odtwarzanie / pauza (Space)
+transport.stop	Zatrzymaj
+transport.stop_word	stop
+transport.fwd15	15 s do przodu
+transport.fwd15_hint	15 sekund do przodu (L)
+transport.next	Następny
+transport.next_word	dalej
+transport.next_hint	Następny utwór (N)
+transport.shuffle_on	Losowo: włączone
+transport.shuffle_off	Losowo: wyłączone
+transport.shuffle_word	mix
+transport.repeat_off	Powtarzanie: wyłączone
+transport.repeat_all	Powtarzanie: wszystko
+transport.repeat_one	Powtarzanie: ten utwór
+transport.repeat_word	powt.
+volume.more	Więcej
+volume.more_hint	Wyłącznik czasowy, ReplayGain, szczegóły utworu, mikser
+volume.mute	Wycisz
+volume.mute_hint	Wycisz (M)
+volume.name	Głośność
+volume.hint	Głośność {volume} % (↑/↓, +/-, kółko myszy)
+times.live	{pos} / na żywo
+rack.said	{title} {by}, utwór {track}, {times}
+terminal.now_playing	teraz gra
+terminal.keys	klawisze
+terminal.equalizer	korektor
+terminal.playlist	playlista
+terminal.muted	[WYCISZONO]
+terminal.mute	[WYCISZ]
+retro.visualization	Wizualizacja
+retro.equalizer	Korektor
+retro.playlist	Playlista
+# mixer tab
+mixer.output	Wyjście
+mixer.input	Wejście
+mixer.bus_bluetooth	Bluetooth
+mixer.bus_usb	USB
+mixer.bus_builtin	wbudowane
+mixer.mute_label	Wycisz: {label}
+mixer.unmute	Włącz dźwięk
+mixer.mute	Wycisz
+mixer.volume_of	Głośność: {label}
+mixer.volume_amplified	{value} % (powyżej 100 %: wzmocnione)
+mixer.none	brak
+mixer.default	domyślne
+mixer.make_default	Ustaw jako domyślne
+mixer.which_output	wyjście {label}
+mixer.which_input	wejście {label}
+mixer.unplugged	{description} (odłączone)
+mixer.port_of	Port: {which}
+mixer.own_stream	axross-amp (ten odtwarzacz)
+mixer.paused	wstrzymane
+mixer.device_of	Urządzenie: {label}
+mixer.this_player	Ten odtwarzacz
+mixer.output_label	Wyjście
+mixer.system_default	Domyślne systemowe
+mixer.not_there	{id} (brak)
+mixer.player_output	Wyjście tego odtwarzacza
+mixer.rescan	Wyszukaj urządzenia wyjściowe ponownie
+mixer.this_player_label	ten odtwarzacz
+mixer.equalizer	Korektor
+mixer.system	System
+mixer.show_monitors	Pokaż wejścia monitorujące
+mixer.asking	Pytanie serwera dźwięku…
+mixer.try_again	Spróbuj ponownie
+mixer.outputs	Wyjścia
+mixer.inputs	Wejścia
+mixer.playing	Odtwarzanie
+mixer.recording	Nagrywanie
+mixer.cards	Karty dźwiękowe
+mixer.not_available	{description} (niedostępne)
+mixer.profile_of	Profil: {card}
+# sound server (pactl) messages
+mixer.err.needs_pactl	Mikser systemowy wymaga pactl: {why}.
+mixer.err.pactl_old	pactl {major} jest za stary: mikser systemowy wymaga pactl 16 lub nowszego.
+mixer.err.no_server	Żaden serwer dźwięku nie odpowiada (PulseAudio lub PipeWire nie działa).
+mixer.err.stream	Strumień nr {index}
+# sound server actions (what could not be done, and why)
+mixer.err.could_not	Nie można: {what} – {reason}.
+mixer.err.reason_gone	nie istnieje (już)
+mixer.err.reason_refused	serwer dźwięku to odrzucił
+mixer.err.reason_value	serwer dźwięku nie przyjął wartości
+mixer.err.reason_unsupported	serwer dźwięku tego nie obsługuje
+mixer.err.reason_silent	pactl zawiódł bez podania powodu
+mixer.what.volume_device	zmienić głośność: {name}
+mixer.what.volume_stream	zmienić głośność strumienia
+mixer.what.mute_device	wyciszyć: {name}
+mixer.what.mute_stream	wyciszyć strumień
+mixer.what.default	ustawić {name} jako domyślne
+mixer.what.move_stream	przenieść strumień na {device}
+mixer.what.port	przełączyć {device} na {port}
+mixer.what.profile	przełączyć {card} na {profile}
+mixer.what.read	odczytać: {key}
+display.err.view_closed	widok został zamknięty
+display.err.no_output	dla {profile} nie pojawiło się wyjście
+display.err.no_sure_output	brak wyjścia dźwięku, które na pewno należy do {connector} (wybierz je na karcie Mikser)
+# bluetooth: device kinds
+bluetooth.kind.keyboard	Klawiatura
+bluetooth.kind.mouse	Mysz
+bluetooth.kind.game_controller	Kontroler do gier
+bluetooth.kind.tablet	Tablet
+bluetooth.kind.earbuds	Słuchawki douszne
+bluetooth.kind.headset	Zestaw słuchawkowy
+bluetooth.kind.headphones	Słuchawki
+bluetooth.kind.speaker	Głośnik
+bluetooth.kind.phone	Telefon
+bluetooth.kind.computer	Komputer
+bluetooth.kind.camera	Kamera
+bluetooth.kind.printer	Drukarka
+bluetooth.kind.scanner	Skaner
+bluetooth.kind.modem	Modem
+bluetooth.kind.network	Sieć
+bluetooth.kind.display	Wyświetlacz
+bluetooth.kind.media_player	Odtwarzacz multimedialny
+bluetooth.kind.watch	Zegarek
+bluetooth.kind.clock	Zegar
+bluetooth.kind.remote_control	Pilot
+bluetooth.kind.eyeglasses	Okulary
+bluetooth.kind.tag	Znacznik
+bluetooth.kind.health_device	Urządzenie zdrowotne
+bluetooth.kind.input_device	Urządzenie wejściowe
+bluetooth.kind.fitness_sensor	Czujnik fitness
+bluetooth.kind.sensor	Czujnik
+bluetooth.kind.light	Oświetlenie
+bluetooth.kind.climate_device	Urządzenie klimatyczne
+bluetooth.kind.access_control	Kontrola dostępu
+bluetooth.kind.audio_source	Źródło audio
+bluetooth.kind.vehicle	Pojazd
+bluetooth.kind.appliance	Urządzenie domowe
+bluetooth.kind.hearing_aid	Aparat słuchowy
+bluetooth.kind.device	Urządzenie
+# bluetooth: status and errors
+bluetooth.status.starting	Pytanie BlueZ…
+bluetooth.status.unavailable	Brak dostępu do systemowej magistrali D-Bus ({why}). Bluetooth jest obsługiwany przez BlueZ na systemowej magistrali D-Bus.
+bluetooth.status.not_running	Usługa Bluetooth (bluetoothd) nie działa. Uruchom ją (na przykład: systemctl start bluetooth); ta strona zauważy, gdy zacznie działać.
+bluetooth.status.no_adapter	Nie znaleziono adaptera Bluetooth. Podłącz go lub odblokuj (rfkill); ta strona zauważy, gdy się pojawi.
+bluetooth.status.error	Nie można odczytać BlueZ: {why}
+bluetooth.err.rfkill	Bluetooth jest zablokowany (rfkill). Odblokuj go przełącznikiem sieci bezprzewodowej lub poleceniem `rfkill unblock bluetooth`.
+bluetooth.err.not_running	Usługa Bluetooth (bluetoothd) nie działa.
+bluetooth.err.slow	BlueZ nie odpowiedział na czas.
+bluetooth.err.no_profile	Urządzenie nie oferuje profilu, którego ten komputer mógłby użyć. W przypadku głośników i słuchawek serwer dźwięku potrzebuje obsługi Bluetooth (modułu Bluetooth PipeWire lub PulseAudio).
+bluetooth.err.no_answer	Urządzenie nie odpowiedziało – czy jest włączone i w zasięgu?
+bluetooth.err.not_ready	Adapter Bluetooth nie jest gotowy – najpierw go włącz.
+bluetooth.err.auth_failed	Parowanie nie powiodło się: PIN lub klucz nie pasował albo urządzenie odmówiło.
+bluetooth.err.auth_rejected	Parowanie zostało odrzucone.
+bluetooth.err.auth_canceled	Parowanie zostało anulowane.
+bluetooth.err.auth_timeout	Przekroczono czas parowania – urządzenie lub odpowiedź nie nadeszły na czas.
+bluetooth.err.connect_failed	Próba połączenia nie powiodła się – czy urządzenie jest włączone i w zasięgu?
+bluetooth.err.in_progress	Inna operacja na tym urządzeniu nadal trwa – poczekaj na jej zakończenie.
+bluetooth.err.already_paired	Urządzenie jest już sparowane.
+bluetooth.err.already_connected	Urządzenie jest już połączone.
+bluetooth.err.not_connected	Urządzenie nie jest połączone.
+bluetooth.err.unknown_device	Urządzenie nie jest już znane BlueZ.
+bluetooth.err.not_available	To nie jest dostępne na urządzeniu ani adapterze.
+bluetooth.err.not_supported	Urządzenie lub adapter tego nie obsługuje.
+bluetooth.err.not_authorized	BlueZ odmówił: brak uprawnień.
+bluetooth.err.not_permitted	Urządzenie na to nie pozwala.
+bluetooth.err.disconnected	Utracono połączenie z systemową magistralą D-Bus.
+bluetooth.err.gone	Urządzenie lub adapter zniknął.
+bluetooth.err.denied	D-Bus odrzucił żądanie – czy twój użytkownik ma prawo korzystać z Bluetooth?
+bluetooth.err.failure	BlueZ zgłosił błąd.
+bluetooth.err.failure_detail	BlueZ zgłosił błąd: {detail}
+bluetooth.err.invalid	BlueZ odrzucił żądanie jako nieprawidłowe: {detail}
+bluetooth.err.with_detail	{text} ({detail})
+bluetooth.err.operation_failed	Operacja nie powiodła się.
+bluetooth.keep.why.user_disconnected	rozłączono tutaj – Połącz wznawia
+bluetooth.keep.why.elsewhere	rozłączone przez inny program – Odtwarzanie lub Połącz wznawia
+bluetooth.keep.why.fought	jest rozłączane zaraz po każdym ponownym połączeniu (jego przycisk zasilania, inne urządzenie, inny program) – Odtwarzanie lub Połącz wznawia
+bluetooth.keep.why.pairing_lost	urządzenie odrzuciło klucz tego komputera – sparuj je ponownie (Zapomnij, potem Sparuj)
+bluetooth.keep.why.no_profile	brak profilu audio, którego ten komputer mógłby użyć (obsługa Bluetooth serwera dźwięku?) – Odtwarzanie lub Połącz próbuje ponownie
+bluetooth.keep.why.adapter_off	adapter jest wyłączony – wznowi się po włączeniu
+bluetooth.keep.why.removed	urządzenie zniknęło – wznowi się, gdy wróci
+bluetooth.keep.why.not_paired	niesparowane – najpierw je sparuj
+bluetooth.keep.why.blocked	zablokowane – najpierw je odblokuj
+bluetooth.keep.why.no_bluez	brak BlueZ – wznowi się, gdy się pojawi
+bluetooth.keep.status.connected	utrzymywane połączenie
+bluetooth.keep.status.connecting	ponowne łączenie (próba {attempt})…
+bluetooth.keep.status.guess	rozłączone, gdy nic nie grało, a BlueZ nie podał powodu: spróbowano raz – znów rozłączone, tak już zostanie
+bluetooth.keep.status.waiting	ponowne łączenie: próba {attempt} za {left} s
+bluetooth.keep.status.waiting_now	ponowne łączenie (próba {attempt})…
+bluetooth.keep.status.stopped	utrzymywanie połączenia wstrzymane: {why}
+bluetooth.keep.status.pending	utrzymywanie połączenia: oczekiwanie na BlueZ
+# bluetooth tab
+bluetooth.state.connected	Połączone
+bluetooth.state.paired	Sparowane
+bluetooth.state.trusted	Zaufane
+bluetooth.state.blocked	Zablokowane
+bluetooth.q.confirm	Czy {name} pokazuje klucz {passkey}? Potwierdź tylko wtedy, gdy tak.
+bluetooth.q.pin	Wpisz PIN dla {name} – ten, który pokazuje, lub ten z instrukcji (często 0000 lub 1234):
+bluetooth.q.passkey	Wpisz 6-cyfrowy klucz, który pokazuje {name}:
+bluetooth.q.display_passkey_typed	Wpisz {passkey} na urządzeniu {name} i naciśnij tam Enter (wpisano {n} z 6).
+bluetooth.q.display_passkey	Wpisz {passkey} na urządzeniu {name} i naciśnij tam Enter.
+bluetooth.q.display_pin	Wpisz PIN {pin} na urządzeniu {name}.
+bluetooth.q.authorize	Zezwolić na parowanie z {name}?
+bluetooth.q.authorize_service	Zezwolić urządzeniu {name} na korzystanie z usługi {uuid}?
+bluetooth.told.paired	Sparowano z {name}.
+bluetooth.told.connected	Połączono z {name}.
+bluetooth.told.disconnected	Rozłączono z {name}.
+bluetooth.told.forgot	Zapomniano {name}.
+bluetooth.told.scan_stopped	Skanowanie zatrzymano po 2 minutach (zajmuje radio); Skanuj wyszukuje ponownie.
+bluetooth.fail.power	Nie można włączyć ani wyłączyć adaptera
+bluetooth.fail.scan	Nie można rozpocząć skanowania
+bluetooth.fail.stop_scan	Nie można zatrzymać skanowania
+bluetooth.fail.pair	Nie można sparować z {name}
+bluetooth.fail.cancel_pairing	Nie można anulować parowania z {name}
+bluetooth.fail.trust	Nie można zmienić zaufania dla {name}
+bluetooth.fail.connect	Nie można połączyć z {name}
+bluetooth.fail.disconnect	Nie można rozłączyć z {name}
+bluetooth.fail.remove	Nie można zapomnieć {name}
+bluetooth.fail.line	{what}: {error}
+bluetooth.say.unknown_device	{name} nie jest już znane BlueZ.
+bluetooth.say.waiting_output	Oczekiwanie na wyjście audio urządzenia {name}…
+bluetooth.say.now_output	{name} jest teraz wyjściem tego odtwarzacza ({output}).
+bluetooth.say.name_why	{name}: {why}
+bluetooth.say.connecting	Łączenie z {name}…
+bluetooth.say.pairing	Parowanie z {name}…
+bluetooth.op.power	Przełączanie…
+bluetooth.op.scan	Rozpoczynanie skanowania…
+bluetooth.op.stop_scan	Zatrzymywanie skanowania…
+bluetooth.op.pair	Parowanie…
+bluetooth.op.cancel_pairing	Anulowanie…
+bluetooth.op.trust	Zmiana zaufania…
+bluetooth.op.connect	Łączenie…
+bluetooth.op.disconnect	Rozłączanie…
+bluetooth.op.remove	Zapominanie…
+bluetooth.try_again	Spróbuj ponownie
+bluetooth.adapter	Adapter
+bluetooth.powered	Włączony
+bluetooth.transport_auto	Classic + BLE
+bluetooth.transport_classic	Tylko Classic
+bluetooth.transport_ble	Tylko BLE
+bluetooth.transport_name	Czego szuka skanowanie
+bluetooth.transport_hint	Classic (BR/EDR): głośniki, słuchawki, telefony. BLE: słuchawki douszne, zegarki, czujniki, lokalizatory.
+bluetooth.scan	Skanuj
+bluetooth.stop_scan	Zatrzymaj skanowanie
+bluetooth.adapter_off	Adapter jest wyłączony: włącz go, aby skanować i łączyć.
+bluetooth.other_scan	Inny program skanuje; Skanuj rozpoczyna własne skanowanie tego odtwarzacza.
+bluetooth.filter_hint	Filtruj według nazwy, adresu lub typu
+bluetooth.filter_name	Filtruj urządzenia
+bluetooth.named_only	Tylko z nazwą
+bluetooth.named_only_hint	Ukryj urządzenia, które nie podały nazwy (wiele beaconów BLE).
+bluetooth.audio_only	Tylko audio
+bluetooth.audio_only_hint	Tylko głośniki, słuchawki i zestawy słuchawkowe.
+bluetooth.count_of	{shown} z {total} urządzeń
+bluetooth.count.one	{count} urządzenie
+bluetooth.count.few	{count} urządzenia
+bluetooth.count.many	{count} urządzeń
+bluetooth.count.other	{count} urządzenia
+bluetooth.none_scan	Brak urządzeń – Skanuj szuka pobliskich (najpierw przełącz nowe w tryb parowania).
+bluetooth.none	Brak urządzeń.
+bluetooth.group_connected	Połączone
+bluetooth.group_paired	Sparowane
+bluetooth.group_nearby	W pobliżu
+bluetooth.battery	bateria {percent} %
+bluetooth.double_connect	Kliknij dwukrotnie, aby połączyć.
+bluetooth.double_pair	Kliknij dwukrotnie, aby sparować.
+bluetooth.cancel_pairing	Anuluj parowanie
+bluetooth.pair	Sparuj
+bluetooth.untrust	Cofnij zaufanie
+bluetooth.trust	Zaufaj
+bluetooth.trust_hint	Zaufane urządzenie może łączyć się samo.
+bluetooth.connect	Połącz
+bluetooth.disconnect	Rozłącz
+bluetooth.disconnect_kept	Rozłącz: Utrzymuj połączenie wstrzymuje się, aż urządzenie połączy się ponownie.
+bluetooth.disconnect_hint	Rozłącz.
+bluetooth.forget	Zapomnij…
+bluetooth.forget_hint	Usuń urządzenie: aby z niego korzystać, trzeba je sparować ponownie.
+bluetooth.use_output	Użyj jako wyjścia audio
+bluetooth.use_output_hint	W razie potrzeby połącz je i ustaw jako wyjście tego odtwarzacza, gdy serwer dźwięku utworzy dla niego wyjście.
+bluetooth.keep	Utrzymuj połączenie
+bluetooth.keep_hint	Pozostań połączony: połączone, gdy odtwarzacz się uruchamia i gdy gra, ponownie połączone po zerwaniu (z dłuższymi przerwami między próbami, do minuty) oraz, gdy jest połączone, wyjście odtwarzacza utrzymywane otwarte z ciszą, aby urządzenie i serwer dźwięku nie przechodziły w stan bezczynności. Rozłączenie tutaj, wyłączenie adaptera lub usunięcie urządzenia wstrzymuje tę funkcję. Zużywa baterię urządzenia.
+bluetooth.pairing_title	Parowanie Bluetooth
+bluetooth.pin_name	PIN
+bluetooth.passkey_name	Klucz
+bluetooth.confirm	Potwierdź
+bluetooth.send_pin	Wyślij PIN
+bluetooth.send_passkey	Wyślij klucz
+bluetooth.allow	Zezwól
+bluetooth.reject	Odrzuć
+bluetooth.close	Zamknij
+bluetooth.forget_ask	Zapomnieć {name}? Aby z niego korzystać, trzeba je będzie sparować ponownie.
+bluetooth.forget_yes	Zapomnij
+bluetooth.forget_no	Zachowaj
+# bluetooth output wait
+bluetooth.say.no_output	W ciągu {secs} s nie pojawiło się dla niego żadne wyjście audio. Urządzenie jest połączone, ale serwer dźwięku nie utworzył dla niego wyjścia – może brakować jego obsługi Bluetooth (PipeWire lub PulseAudio) albo urządzenie nie oferuje profilu audio.
+# updates
+update.menu_check	Sprawdź aktualizacje…
+update.window	Aktualizacje
+update.this_is	To jest axross-amp {version}.
+update.not_here	Tutaj nie aktualizuje się: {why}.
+update.releases_link	Wydania na GitHubie
+update.latest	Najnowsze wydanie to {version}: nie ma czego aktualizować.
+update.failed	Aktualizacja nie powiodła się: {why}
+update.as_it_was	Program pozostał bez zmian.
+update.check_now	Sprawdź teraz
+update.asking	Pytanie GitHuba o najnowsze wydanie…
+update.is_out	Ukazał się axross-amp {version}.
+update.explain	Pobierz i zainstaluj pobiera wydanie, sprawdza jego podpis i sumę kontrolną i podmienia nim ten program; zmiana zadziała po następnym uruchomieniu odtwarzacza.
+update.download	Pobierz i zainstaluj
+update.release_link	Wydanie na GitHubie
+update.downloading	Pobieranie axross-amp {version}…
+update.progress	{done} z {total} MB
+update.cancel	Anuluj
+update.in_place	axross-amp {version} jest na miejscu; zacznie działać od następnego uruchomienia.
+update.old_kept	Gdyby się nie uruchomiło, stary program jest przez pierwszą minutę zachowany jako {previous}: przywróć go w miejsce {path}.
+update.restart	Uruchom ponownie teraz
+update.starting	Uruchamianie axross-amp {version}…
+update.saved	axross-amp {version} został sprawdzony, ale do folderu tego programu nie można zapisywać. Nowy program to {path}: podmień nim ten.
+update.mode_title	Aktualizacje (przy uruchomieniu, potem raz dziennie):
+update.mode_off	Wyłączone
+update.mode_notify	Powiadom, gdy wyjdzie
+update.mode_install	Pobieraj i instaluj samodzielnie
+update.mode_off_hint	Brak zapytań do GitHuba, chyba że o to poprosisz
+update.mode_notify_hint	Jedno zapytanie do GitHuba dziennie: informacja, gdy wyjdzie nowe wydanie
+update.mode_install_hint	Pobrane, z sprawdzonym podpisem i sumą kontrolną, uruchomione raz i podmienione; działa od następnego uruchomienia – nic nie jest restartowane
+update.notice_refused	axross-amp {version} nie uruchomił się tutaj wcześniej: nie zostanie ponownie podmieniony samodzielnie (Opcje › Sprawdź aktualizacje…)
+update.notice_cannot	Ukazał się axross-amp {version}; nie można go podmienić samodzielnie: {why} (Opcje › Sprawdź aktualizacje…)
+update.notice_out	Ukazał się axross-amp {version}: Opcje › Sprawdź aktualizacje…
+update.notice_installed	axross-amp {version} jest zainstalowany: zacznie działać od następnego uruchomienia (Opcje › Sprawdź aktualizacje… uruchomi go ponownie teraz)
+update.notice_not_installed	Aktualizacja nie została zainstalowana: {why}
+update.notice_kept	axross-amp {version} został sprawdzony i zachowany jako {path}: do folderu tego programu nie można zapisywać – podmień go ręcznie
+update.restart_back	{why}; przywrócono stary program – to jest axross-amp {version}
+update.restart_not_back	{why}; nie udało się przywrócić starego programu ({error}): znajduje się w {path}
+update.quit_download	Aktualizacja jest pobierana i instalowana. Zakończenie teraz ją przerwie: program pozostanie bez zmian, a aktualizację można pobrać ponownie.
+update.quit_restarting	Nowa wersja się uruchamia. Zakończenie teraz przerwie obserwowanie jej uruchomienia: jeśli się nie powiedzie, stary program nie zostanie przywrócony samodzielnie.
+update.why_cargo	zainstalowano przez cargo: aktualizuj poleceniem „cargo install axross-amp”
+update.why_source	kompilacja z drzewa źródeł: zaktualizuj kopię repozytorium i zbuduj ponownie
+update.why_unsupported	wydania nie zawierają programu dla {os} na {arch}
+update.why_packaged	zainstalowano z pakietu (zbudowanego bez aktualizatora): aktualizuj go menedżerem pakietów
+update.unwritable	Do {folder} nie można zapisywać ({error})
+# why a track cannot be played (engine, network)
+engine.err.no_file	brak takiego pliku
+engine.err.not_a_file	to nie jest plik
+engine.err.empty	plik jest pusty
+engine.err.cut_short	plik jest pusty lub ucięty
+engine.err.not_audio	nieobsługiwany plik audio ({why})
+engine.err.cannot_decode	nie można go zdekodować ({why})
+engine.err.unreadable	nie można go odczytać
+engine.err.server_ended	serwer zakończył transmisję
+engine.err.stream_broke	strumień został przerwany ({why})
+engine.notice.reconnect	Strumień został przerwany ({why}) – ponowne łączenie ({tries} z {max})…
+engine.err.no_device	brak urządzenia audio
+engine.err.no_output	brak wyjścia audio
+engine.err.no_buffer	brak rozmiaru bufora
+engine.err.sample_format	format próbek {format} nie jest obsługiwany
+engine.output_missing	{name} – wybrane wyjście nie istnieje
+net.err.no_data	brak danych od {secs} s
+net.err.server_answered	serwer odpowiedział {code}
+net.err.long_head	odpowiedź ze zbyt długim nagłówkiem
+net.err.closed	serwer zamknął połączenie
+net.err.server_status	serwer odpowiedział {status}
+net.err.playlist_unreadable	nie można odczytać playlisty ({why})
+net.err.hls	strumień HLS (segmenty w pliku .m3u8) – nieobsługiwany
+net.err.no_stream	playlista nie wskazuje żadnego strumienia http(s)
+net.err.too_deep	playlisty wskazują na playlisty zbyt głęboko
+net.err.no_network	w tej kompilacji nie ma sieci: odtwarzane są tylko pliki urządzenia
+# graphics: two GPUs (notes in Options)
+gpu.display_on	Dwie karty graficzne: ekran jest podłączony do karty {vendor} – nie ma o co prosić
+gpu.held_by	Dwie karty graficzne: kartę {vendor} zajmuje {driver} (to nie sterownik graficzny) – nie ma o co prosić
+gpu.draws_already	Dwie karty graficzne: ekran już rysuje {vendor} – nie ma o co prosić
+gpu.environment	Dwie karty graficzne ({integrated} i {dedicated}): wybiera środowisko (ustawiono {set}) – bez zmian
+gpu.integrated_used	Dwie karty graficzne: używana jest zintegrowana ({vendor}), zgodnie z ustawieniem
+gpu.nvidia	Poproszono o kartę dedykowaną (NVIDIA, własny sterownik) przez PRIME render offload{egl}
+gpu.nvidia_egl	nie znaleziono pliku dostawcy EGL firmy NVIDIA, OpenGL może pozostać na karcie zintegrowanej
+gpu.no_vulkan	nie zainstalowano loadera Vulkan (Debian i Ubuntu: libvulkan1, Fedora: vulkan-loader, Arch: vulkan-icd-loader) – rysowanie przez OpenGL
+gpu.mesa	Poproszono o kartę dedykowaną ({vendor}, sterownik {driver}) przez DRI_PRIME
+gpu.driver_unknown	nieznany
+gpu.gave_no_window	Karta dedykowana nie utworzyła okna: używana jest zintegrowana
+player.seek_bar_hint	Przewijanie: kliknij lub przeciągnij pasek, ←/→ (z fokusem), J/L (15 s)
+volume.bar_hint	Głośność (↑/↓ z fokusem, kółko myszy)
+# graphics could not be set up
+cli.msg.graphics_failed	axross-amp: nie udało się przygotować grafiki okna: {error}\nPrzy uruchomieniu można zażądać innego adaptera lub backendu:\n  WGPU_BACKEND=gl axross-amp          OpenGL zamiast Vulkan / DX12 / Metal (także: vulkan, dx12, metal)\n  WGPU_POWER_PREF=high axross-amp     karta dedykowana (low: zintegrowana)\n  WGPU_ADAPTER_NAME=intel axross-amp  adapter, którego nazwa zawiera dane słowo\nSamo ustawienie to „graphics” („auto”, „low”, „high”) w {path}.
+# pictures: words drawn in them, album head, saving
+viz.off	Wizualizacja wyłączona
+viz.reading	Odczytywanie utworu…
+viz.reading_done	Odczytywanie utworu… {percent} %
+viz.heard	To, co było słychać, ostatnie 20 s
+viz.true_peak	True peak {db} dBTP
+viz.lra	LRA {range} LU · zmierzono {time}
+viz.target	cel {lufs} LUFS – {name}
+viz.target_default	cel
+viz.integrated	zintegrowana (EBU R128)
+viz.short_term	krótkoterminowa, ostatnia minuta
+viz.key_minor	{note} moll
+viz.key_major	{note} dur
+album.various	Różni wykonawcy
+picture.showing_on	Pokazywane na ekranie {label}
+picture.showing_on_hint	Pokazywane na ekranie {label}\nD lub Escape tam przywraca obraz
+picture.detached_said	Obraz jest w osobnym oknie – kliknij, aby go przywrócić
+picture.detached_hint	Obraz jest w osobnym oknie\nKliknięcie tutaj lub Escape tam przywraca go
+save.failed	Nie można zapisać: {what} – {why}
+bluetooth.kind.audio_device	Urządzenie audio
+# pactl
+mixer.err.pactl_missing	pactl nie jest zainstalowany
+mixer.err.pactl_slow	pactl {args} trwał dłużej niż {secs} s

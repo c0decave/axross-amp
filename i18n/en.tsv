@@ -1,0 +1,849 @@
+# command line
+cli.help.usage	axross-amp [--foreground] [--new-instance] [--lang de|en|pl|es] [FILE|FOLDER|PLAYLIST|URL ...]\n       axross-amp --help | --version | --adapters
+cli.help.about	Play local audio (MP3, FLAC, Ogg Vorbis, Opus, AAC / M4A, ALAC, WAV, AIFF, CAF),\nfolders and M3U / PLS playlists, and internet radio by its http(s) URL.\nThe Mixer tab drives the sound server (pactl), the Bluetooth tab BlueZ.\nA player already running (Linux) takes the files of a second start;\n--new-instance starts another one anyway.
+cli.help.detach	Started from a terminal it goes to the background and the prompt comes\nback; it writes to ~/.cache/axross-amp/detached.log (macOS:\n~/Library/Caches/axross-amp/detached.log). A start that fails within two\nseconds is said there and then (exit status 1); one still starting after\ntwo seconds goes on in the background and says so (exit status 0).\n--foreground (-F) keeps it in the terminal, and so does --debug.
+cli.help.options	--version says which version it is, --help (-h) this, --adapters every\ngraphics adapter found and the one the window would draw with. (--self-test and --after-update are the\nupdater's: a new release run once before it is put in place, and started\nby Restart now.)
+cli.help.lang	--lang de|en|pl|es chooses the language of the texts (as does the Language entry in\nOptions and the variable AXROSS_LANG); without any of them the system's language\ndecides, and German where that is none of the four.
+cli.help.log	Its log is ~/.local/state/axross-amp/logs/axross-amp.log (macOS:\n~/Library/Logs/axross-amp, Windows: %LOCALAPPDATA%\\axross-amp\\logs), with\ncrash.log beside it: a line for every start, every panic, and a stack of\nevery thread on kill -USR1 <pid> or when the window stops answering for\n5 s. --debug writes more to it, and to the terminal.
+cli.help.gpu	On a Linux laptop with two GPUs, Options -> Graphics -> High performance\n(or Auto on a machine without a battery) asks for the dedicated one\nthrough PRIME render offload; a window it cannot give is made again on\nthe integrated one.
+cli.help.keys	Keys: Space play / pause, Left / Right seek 5 s (Shift: 30 s), Ctrl+Left /\nRight previous / next, Up / Down or + / - volume, Home the track's start,\nM mute, N next, P previous, V / Shift+V the next / previous visualization,\nJ / L back / on 15 s, D the pictures on another display, F11 full screen,\nEsc out of full screen or the large picture (or closes a dialog, the\ndisplay view), Ctrl+F the playlist's filter;\nin the playlist Ctrl+Up / Down choose a track, Alt+Up / Down move it, Enter\nplay it, Delete remove it, Ctrl+Z undo.\nThe mouse wheel seeks over the position and sets the volume over its slider.
+cli.msg.lang_invalid	axross-amp: --lang needs one of de, en, pl, es (not "{value}")
+cli.msg.window_cannot_open	axross-amp: the window cannot be opened: {why}
+cli.msg.library_missing	{library} is not installed (Debian and Ubuntu: {debian}, Fedora: {fedora}, Arch: {arch})
+cli.msg.dedicated_failed	axross-amp: the window could not be made on the dedicated GPU; again on the integrated one
+# start in the background
+cli.msg.log_unwritable	axross-amp: cannot write its log {log} - started in the foreground
+cli.msg.background_failed	axross-amp: could not start in the background ({error}) - started here
+cli.msg.start_failed	axross-amp could not start:
+cli.msg.start_failed_log	(the log: {log}; --foreground runs it here)
+cli.msg.starting_background	axross-amp is starting in the background (its log: {log})
+# status line and notices
+status.add_failed	Cannot add: {why}
+status.adding.one	Adding… {count} track found
+status.adding.other	Adding… {count} tracks found
+status.nothing_to_add	Nothing to add.
+status.added	{n} added
+status.added_skipped	{n} added, {skipped} skipped (not audio)
+status.already_in_playlist	{n} already in the playlist (not added again)
+status.playlist_full	the playlist holds at most {max} tracks - the rest was left out
+status.undone.one	Undone: the playlist has its {count} track again.
+status.undone.other	Undone: the playlist has its {count} tracks again.
+status.removed.one	{count} removed - Ctrl+Z brings it back.
+status.removed.other	{count} removed - Ctrl+Z brings them back.
+status.cleared.one	{count} track removed - Ctrl+Z brings it back.
+status.cleared.other	{count} tracks removed - Ctrl+Z brings them back.
+status.connecting	Connecting to {host}…
+status.end_of_playlist	End of the playlist
+status.sleep_paused	The sleep timer paused the music.
+status.sleep_stopped	The sleep timer stopped the music at the end of the track.
+status.cannot_play_skipped	Cannot play {name}: {message} – skipped.
+status.cannot_play_none	Cannot play {name}: {message}. No track in the list could be played.
+status.cannot_play	Cannot play {name}: {message}
+status.playlist_taken_over	The playlist was changed by another program: taken over.
+status.font_damaged	A font of the system is damaged: it is not used any more.
+# sleep timer, crossfade, loudness, replaygain
+sleep.label_end	Sleep: end of track
+sleep.label_min	Sleep: {min} min
+menu.more.sleep	Sleep timer
+menu.more.sleep_off	Off
+menu.more.sleep_minutes	{n} minutes
+menu.more.sleep_end	At the end of the track
+menu.more.crossfade	Crossfade
+menu.more.crossfade_seconds	seconds
+menu.more.crossfade_off	off
+menu.more.crossfade_name	Crossfade seconds
+menu.more.crossfade_note	A track fades into the next - never inside an album, which plays gapless.
+menu.more.fade_on_skip	Fade when changing track (1 s)
+menu.more.loudness	Loudness target
+menu.more.loudness_item	{target} LUFS - {name}
+loudness.broadcast	EBU R128 (broadcast)
+loudness.podcasts	podcasts
+loudness.streaming	streaming
+menu.more.replaygain	ReplayGain
+menu.more.rg_off	Off
+menu.more.rg_track	Track gain
+menu.more.rg_album	Album gain
+menu.more.rg_untagged	Without tags dB
+menu.more.rg_preamp	Pre-amp dB
+menu.more.rg_note	Levels tracks by their ReplayGain tags (a moment later: what is decoded ahead plays as it was).
+menu.more.details	Track details…
+menu.more.mixer	Audio mixer…
+# track details window
+details.title	Track details
+details.location	Location
+details.stream_later	A stream: its details come when it plays.
+details.reading	Reading…
+details.cannot_read	Cannot read it
+details.title_field	Title
+details.artist	Artist
+details.album	Album
+details.album_artist	Album artist
+details.track	Track
+details.date	Date
+details.genre	Genre
+details.station	Station
+details.station_genre	Station's genre
+details.length	Length
+details.format	Format
+details.kbit	{kbps} kbit/s
+details.gain_peak	{gain} dB, peak {peak}
+details.gain	{gain} dB
+details.rg_track	ReplayGain (track)
+details.rg_album	ReplayGain (album)
+details.playing	Playing
+# no sound, bluetooth hold notes
+banner.no_sound	⚠ No sound – {why}
+banner.retry	Retry
+status.no_sound	No sound – {why}
+bluetooth.hold.no_server	No silent stream is held: the sound server cannot be asked which output this device is ({why}), and the player holds none on a guess.
+bluetooth.hold.other_default	The player plays on the default output, and that is another device ({sink}): no silent stream keeps this one from going idle. Make it the default output, or use "Use as audio output".
+bluetooth.hold.none_name	none
+bluetooth.hold.other_output	The player plays on another output (or this device's is not there yet): no silent stream keeps this device from going idle. "Use as audio output" does.
+bluetooth.not_here	Bluetooth devices are connected here through BlueZ, the Linux Bluetooth service. On this system, pair and connect them in the system's settings; they then appear as outputs in the Mixer tab.
+dialog.open.title	Open
+dialog.open.filter	Audio and playlists
+# visualizations (faces) and their groups; keys face.<key> are built at run time
+face.spectrum	Spectrum
+face.mirror	Mirrored spectrum
+face.radial	Radial spectrum
+face.line	Line spectrum
+face.led	LED equalizer
+face.particles	Particle columns
+face.polar	Polar spectrum
+face.waterfall	Waterfall
+face.ridges	Ridgelines
+face.terrain	Spectrum terrain
+face.ring	3D ring
+face.bells	Bell curves
+face.ribbon	Wave ribbon
+face.kaleidoscope	Kaleidoscope
+face.scope	Oscilloscope
+face.lissajous	Stereo scope
+face.vu	VU meter
+face.starfield	Starfield
+face.analyzer	Spectrum analyzer
+face.loudness	Loudness (EBU R128)
+face.phase	Phase and width
+face.goniometer	Goniometer
+face.overview	Waveform overview
+face.chroma	Chromagram
+face.pianoroll	Piano roll
+face.mel	Mel spectrogram
+face.cover	Cover
+face.plasma	Liquid
+face.fire	Fire
+face.metaballs	Metaballs
+face.aurora	Aurora
+face.flowfield	Flow field
+face.synthwave	Synthwave
+face.tunnel	Tunnel
+face.galaxy	Galaxy
+face.julia	Julia set
+face.reaction	Reaction-diffusion
+face.milkdrop	Feedback
+face.flyover	Flyover
+face.skyline	Skyline
+face.isometric	Isometric bars
+face.helix	DNA helix
+face.spirograph	Spirograph
+face.morph	Polygon morph
+face.crystals	Crystals
+face.moire	Moiré
+face.beatrings	Beat rings
+face.smoke	Smoke
+face.typography	Kinetic typography
+face.orbits	Orbits
+face.filaments	Plasma globe
+face.tree	Fractal tree
+face.water	Water surface
+face.constellation	Constellation
+face.attractor	Strange attractor
+face.bokeh	Bokeh
+face.cymatics	Cymatics
+face.contours	Contour map
+face.knot	Torus knot
+face.sunflower	Sunflower
+face.circlewave	Circular waveform
+face.bouncing	Bouncing balls
+face.globe	Spectrum globe
+face.honeycomb	Honeycomb equalizer
+face.spiral	Pitch spiral
+face.vinyl	Spectral vinyl
+face.radar	Radar
+face.pendulum	Pendulum wave
+face.rain	Spectrum rain
+face.off	Off
+face_group.classic	Classic
+face_group.analysis	Analysis
+face_group.generative	Generative
+face_group.spectral	Spectral
+# designs and themes; keys design.<key>.name|character and theme.<key>.name|character are built at run time
+design.modern.name	Modern
+design.modern.character	Today's: cards, round corners, the cover's colour.
+design.zen.name	Zen
+design.zen.character	One quiet column, much room, the controls coming when wanted.
+design.rack.name	Hi-fi rack
+design.rack.character	A component of 1979: brushed aluminium, an LCD, VU needles, a knob.
+design.desktop90.name	90s desktop
+design.desktop90.character	A compact bevelled strip, small type, the playlist in a panel of its own.
+design.cassette.name	Cassette deck
+design.cassette.character	A tape window with turning reels, piano-key buttons, a counter.
+design.terminal.name	Terminal
+design.terminal.character	Monospace, box-drawing frames, bars of characters; the keys first.
+design.brutalist.name	Brutalist
+design.brutalist.character	Raw: thick black frames, big type, a hard grid, no curve, no shadow.
+design.glass.name	Glass
+design.glass.character	Panes of frosted glass over the cover, soft highlights.
+design.soft.name	Soft
+design.soft.character	Neumorphic: everything pressed out of one soft material.
+design.collage.name	Collage
+design.collage.character	A zine: paper cut out, taped askew, type of all sorts - every control still in reach.
+theme.midnight.name	Midnight
+theme.midnight.character	The night sky over a city: deep blue-black, one clear blue.
+theme.paper.name	Paper
+theme.paper.character	Printed paper: warm white, ink-blue accents, pencil greys.
+theme.frost.name	Frost
+theme.frost.character	An arctic morning: slate and snow, a frozen-lake blue.
+theme.dusk.name	Dusk
+theme.dusk.character	Solarized at sundown: deep teal ground, warm gold and cool cyan.
+theme.synthwave.name	Night drive
+theme.synthwave.character	A night drive in 1986: deep violet, magenta and a little cyan.
+theme.forest.name	Forest
+theme.forest.character	Under the canopy: deep greens, moss, an amber lamp.
+theme.espresso.name	Espresso
+theme.espresso.character	A café at closing time: roasted browns, a crema glow.
+theme.ocean.name	Ocean
+theme.ocean.character	Deep water: navy and teal, sea glass catching the light.
+theme.sakura.name	Sakura
+theme.sakura.character	Cherry blossom in spring light: soft pink, plum ink.
+theme.studio.name	Studio
+theme.studio.character	A mixing desk: greyscale, one orange signal light.
+theme.daylight.name	Daylight
+theme.daylight.character	A clear studio by a window: cool white, graphite, a calm teal.
+theme.contrast.name	High contrast
+theme.contrast.character	For low vision: black and white, yellow for what is chosen, a heavy focus ring.
+# display view
+display.showing	Showing the pictures on {label}
+display.moving_sound	{said} - moving the sound there…
+display.sound_stays	{said} - the sound stays here: {connector} carries no sound
+display.not_connected	{connector} is not connected
+display.back_here	The pictures are back here
+display.disconnected	{what} was disconnected: the pictures are back here
+display.showing_with_sound	Showing the pictures on {label}, with the sound
+display.showing_sound_stays	Showing the pictures on {label} - the sound stays here: {why}
+display.two_named	Two displays are named {name}: the pictures stay here - choose one in ⚙ → Show on display
+display.none_known	No other display is known here
+display.with_sound	With the sound (HDMI, DisplayPort)
+display.this_window	{label} - this window's
+display.bring_back	Bring the pictures back (D)
+display.none_connected	No other display is connected
+window.title_display	axross-amp - {connector}
+window.title_picture	axross-amp - Visualization
+picture.accessible	Visualization: {name}
+picture.hover_detached	{name} - click: next face, double-click (or F11): full screen, right click: faces and options
+picture.hover_big	{name} - click: next face, double-click or Esc: normal size, right click: options
+picture.hover_normal	{name} - click: next face, double-click (or F11): larger, right click: options
+# top bar, tabs
+tab.player	Player
+tab.mixer	Mixer
+menu.quit	Quit
+tooltip.quit_tab	Close the player ({keys}) - asked first while an update is written
+tooltip.quit_menu	Closes the player - asked first while an update is written
+button.files	Files
+button.folder	Folder
+button.url	URL
+tooltip.add_files	Add files and playlists
+tooltip.add_folder	Add a folder and everything in it
+tooltip.add_url	Add an internet radio or a file on a web server
+visual.name	Visualization
+# the gear menu
+menu.gear.detached	The picture in a window of its own
+menu.gear.fullscreen	Full screen (F11)
+menu.gear.playlist	Show the playlist
+menu.gear.display	Show on display
+menu.gear.design	Design
+menu.gear.theme	Theme
+menu.gear.colours	Colours
+menu.gear.options	Options
+design.suggested	{name} as the design suggests
+theme.shade_dark	dark
+theme.shade_light	light
+theme.hover	{character} ({shade})
+theme.follow	Follow the desktop's light or dark
+theme.follow_pair	Light: {light} · Dark: {dark}
+theme.cover_accent	The accent from the cover (made to read)
+theme.faces_suggested	Faces in {name}, as the theme suggests
+colours.from_cover	From the cover, when it has one
+colours.follow_theme	Follow the theme
+colours.custom	Custom
+colours.colour_name	{name} colour
+colours.red_ground	A saturated red ground is shown darker: on it, what moves flashes red.
+scheme.classic	Classic
+scheme.fire	Fire
+scheme.ice	Ice
+scheme.neon	Neon
+scheme.mono	Mono
+colour.background	Background
+colour.low	Quiet
+colour.high	Loud
+colour.peak	Peaks
+# options menu
+options.motion	Motion
+options.motion_calm	Calm - calmer, fewer flashes (the default)
+options.motion_intense	Intense…
+options.motion_reduced	The desktop asks for reduced motion
+options.waterfall	Waterfall: smooth, high resolution (else axross's bars)
+options.classic_plus	Starfield and stereo scope: trails and glow (else as axross draws them)
+options.scroll_titles	Move titles that do not fit (a click on one stops it)
+options.scroll_titles_off	Off: cut to an ellipsis, the whole title in a tooltip
+options.covers	Covers for tracks without one
+options.covers_generated	Generated
+options.covers_generated_hint	One of 100 pictures made for it - the same for a track every time, one for an album
+options.covers_none	None (as before)
+options.bars	Bars
+options.smoothing	Smoothing %
+options.smoothing_hint	At least 75 %: less smoothing flashes (photosensitivity)
+options.peak_fall	Peak fall %/s
+options.peak_fall_hint	At most 100 %/s: faster falls flash (photosensitivity)
+options.frame_rate	Frame rate cap
+options.hide_cursor	Hide the pointer in full screen
+options.language	Language
+options.language_auto	System
+options.graphics	Graphics
+graphics.auto_hint	On a machine with a battery the integrated GPU, on one without the dedicated one; a software adapter only where there is no GPU
+graphics.saving_hint	The integrated GPU where there is one, on a desktop too
+graphics.high_hint	The dedicated GPU where there is one
+graphics.status_now	Graphics: {name} (as it is now).
+graphics.status_next	Graphics: {name} - taken at the next start.
+graphics.in_use	In use: {adapter}
+graphics.software	A software adapter: the shader faces are drawn by the CPU.
+graphics.next_start	Taken at the next start.
+graphics.pref_auto	Auto
+graphics.pref_saving	Power saving
+graphics.pref_high	High performance
+# the file dialog (egui-file-dialog labels; the icons are put before them in the code)
+filedialog.title_select_directory	Select Folder
+filedialog.title_select_file	Open File
+filedialog.title_select_multiple	Select Multiple
+filedialog.title_save_file	Save File
+filedialog.cancel	Cancel
+filedialog.overwrite	Overwrite
+filedialog.reload	Reload
+filedialog.working_directory	Go to working directory
+filedialog.select_all	Select all
+filedialog.show_hidden	Show hidden
+filedialog.show_system_files	Show system files
+filedialog.heading_pinned	Pinned
+filedialog.heading_places	Places
+filedialog.heading_devices	Devices
+filedialog.heading_removable_devices	Removable Devices
+filedialog.home_dir	Home
+filedialog.desktop_dir	Desktop
+filedialog.documents_dir	Documents
+filedialog.downloads_dir	Downloads
+filedialog.audio_dir	Audio
+filedialog.pictures_dir	Pictures
+filedialog.videos_dir	Videos
+filedialog.pin_folder	Pin
+filedialog.unpin_folder	Unpin
+filedialog.rename_pinned_folder	Rename
+filedialog.selected_directory	Selected directory:
+filedialog.selected_file	Selected file:
+filedialog.selected_items	Selected items:
+filedialog.file_name	File name:
+filedialog.file_filter_all_files	All Files
+filedialog.save_extension_any	Any
+filedialog.open_button	Open
+filedialog.save_button	Save
+filedialog.cancel_button	Cancel
+filedialog.overwrite_file_modal_text	already exists. Do you want to overwrite it?
+filedialog.err_empty_folder_name	Name of the folder cannot be empty
+filedialog.err_empty_file_name	The file name cannot be empty
+filedialog.err_directory_exists	A directory with the name already exists
+filedialog.err_file_exists	A file with the name already exists
+# player: card, empty state, position, equalizer, playlist
+player.up_next	Up next
+player.nothing_playing	Nothing playing
+player.lcd_track	Track {track}, {time}
+player.live	live
+player.position	Position
+player.seek_hint	Seek: drag, click, the wheel, ←/→ (Shift: 30 s), J/L (15 s)
+empty.drop	Drop music here
+empty.hint	Files, folders and playlists - or open them, or a radio's URL
+empty.open_files	Open files…
+empty.open_folder	Open folder…
+empty.add_url	Add a URL…
+empty.key_play	play / pause
+empty.key_seek	seek (Shift: 30 s)
+empty.key_next_prev	next / previous
+empty.key_picture	the next picture
+empty.key_fullscreen	the picture full screen
+empty.key_find	find in the playlist
+lower.playlist	Playlist  {n} · {length}
+lower.playlist_short	Playlist  {n}
+lower.equalizer	Equalizer
+lower.equalizer_off	Equalizer (off)
+tooltip.playlist	The playlist
+tooltip.equalizer	The ten-band equalizer
+eq.on	On
+eq.on_hint	The equalizer on or off
+eq.preset_name	Equalizer preset
+eq.band_name	Equalizer {band}
+eq.preset.flat	Flat
+eq.preset.bass	Bass boost
+eq.preset.treble	Treble boost
+eq.preset.vocal	Vocal
+eq.preset.loudness	Loudness
+eq.preset.rock	Rock
+eq.preset.custom	Custom
+playlist.save	Save…
+playlist.save_hint	Save as an M3U playlist
+playlist.undo	Undo
+playlist.undo_hint	Bring back what was removed (Ctrl+Z)
+playlist.clear	Clear
+playlist.filter_hint	Filter (Ctrl+F)
+playlist.filter_name	Filter the playlist
+playlist.sort	Sort
+playlist.sort_hint	Sort the playlist
+playlist.sort_title	By title
+playlist.sort_artist	By artist
+playlist.sort_album	By album
+playlist.sort_file	By file name
+playlist.sort_folder	By folder
+playlist.sort_length	By length
+playlist.sort_reverse	Reverse the order
+playlist.shown	{shown} of {total} shown
+playlist.next_place	next {n}
+playlist.row_play	Play
+playlist.row_play_next	Play next
+playlist.row_remove	Remove
+playlist.row_details	Details…
+playlist.row_cannot_play	{path}\nCannot play: {why}
+playlist.queued	{count} to play next
+playlist.album_tracks.one	{count} track
+playlist.album_tracks.other	{count} tracks
+big.normal_size	Normal size
+big.normal_size_hint	Esc, or a double-click on the picture
+big.hide_playlist	Hide the playlist
+big.show_playlist	Show the playlist
+# dialogs
+dialog.update.title	An update is under way
+dialog.update.keep	Keep waiting
+dialog.update.quit	Quit now
+dialog.intense.title	Intense motion
+dialog.intense.heading	Photosensitivity warning
+dialog.intense.body	Intense motion makes the pictures faster and livelier, with more movement on the beat. A small share of people have seizures when they see flashing light or patterns; some do not know they are at risk. The pictures are not guaranteed to stay below three flashes a second, nor free of flickering stripes, for every kind of music - in either motion. If you or anyone watching has epilepsy or feels unwell, turn the pictures off.
+dialog.intense.calm	Keep calm
+dialog.intense.use	Use intense motion
+dialog.url.title	Add a stream
+dialog.url.prompt	An internet radio or an audio file on a web server (http / https):
+dialog.url.name	Stream URL
+dialog.url.add	Add and play
+status.saved	Saved {path}
+status.save_failed	Cannot save the playlist: {why}
+format.bit	{bits} bit
+format.channels.one	{count} channel
+format.channels.other	{count} channels
+# transport keys, volume, designs
+transport.prev	Previous
+transport.prev_word	prev
+transport.prev_hint	Previous (P)
+transport.back15	Back 15 s
+transport.back15_hint	Back 15 seconds (J)
+transport.pause	Pause
+transport.pause_word	pause
+transport.play	Play
+transport.play_word	play
+transport.play_hint	Play / pause (Space)
+transport.stop	Stop
+transport.stop_word	stop
+transport.fwd15	Forward 15 s
+transport.fwd15_hint	Forward 15 seconds (L)
+transport.next	Next
+transport.next_word	next
+transport.next_hint	Next (N)
+transport.shuffle_on	Shuffle: on
+transport.shuffle_off	Shuffle: off
+transport.shuffle_word	shuf
+transport.repeat_off	Repeat: off
+transport.repeat_all	Repeat: all
+transport.repeat_one	Repeat: this track
+transport.repeat_word	rpt
+volume.more	More
+volume.more_hint	Sleep timer, ReplayGain, track details, mixer
+volume.mute	Mute
+volume.mute_hint	Mute (M)
+volume.name	Volume
+volume.hint	Volume {volume} % (↑/↓, +/-, the wheel)
+times.live	{pos} / live
+rack.said	{title} {by}, track {track}, {times}
+terminal.now_playing	now playing
+terminal.keys	keys
+terminal.equalizer	equalizer
+terminal.playlist	playlist
+terminal.muted	[MUTED]
+terminal.mute	[MUTE]
+retro.visualization	Visualization
+retro.equalizer	Equalizer
+retro.playlist	Playlist
+# mixer tab
+mixer.output	Output
+mixer.input	Input
+mixer.bus_bluetooth	Bluetooth
+mixer.bus_usb	USB
+mixer.bus_builtin	built in
+mixer.mute_label	Mute {label}
+mixer.unmute	Unmute
+mixer.mute	Mute
+mixer.volume_of	Volume of {label}
+mixer.volume_amplified	{value} % (above 100 %: amplified)
+mixer.none	none
+mixer.default	default
+mixer.make_default	Make default
+mixer.which_output	output {label}
+mixer.which_input	input {label}
+mixer.unplugged	{description} (unplugged)
+mixer.port_of	Port of {which}
+mixer.own_stream	axross-amp (this player)
+mixer.paused	paused
+mixer.device_of	Device of {label}
+mixer.this_player	This player
+mixer.output_label	Output
+mixer.system_default	System default
+mixer.not_there	{id} (not there)
+mixer.player_output	Output of this player
+mixer.rescan	Look for output devices again
+mixer.this_player_label	this player
+mixer.equalizer	Equalizer
+mixer.system	System
+mixer.show_monitors	Show monitor inputs
+mixer.asking	Asking the sound server…
+mixer.try_again	Try again
+mixer.outputs	Outputs
+mixer.inputs	Inputs
+mixer.playing	Playing
+mixer.recording	Recording
+mixer.cards	Sound cards
+mixer.not_available	{description} (not available)
+mixer.profile_of	Profile of {card}
+# sound server (pactl) messages
+mixer.err.needs_pactl	The system mixer needs pactl: {why}.
+mixer.err.pactl_old	pactl {major} is too old: the system mixer needs pactl 16 or newer.
+mixer.err.no_server	No sound server answers (PulseAudio or PipeWire is not running).
+mixer.err.stream	Stream #{index}
+# sound server actions (what could not be done, and why)
+mixer.err.could_not	Could not {what}: {reason}.
+mixer.err.reason_gone	it does not exist (any more)
+mixer.err.reason_refused	the sound server refused it
+mixer.err.reason_value	the sound server did not accept the value
+mixer.err.reason_unsupported	the sound server does not support it
+mixer.err.reason_silent	pactl failed without saying why
+mixer.what.volume_device	set the volume of {name}
+mixer.what.volume_stream	set the volume of the stream
+mixer.what.mute_device	mute {name}
+mixer.what.mute_stream	mute the stream
+mixer.what.default	make {name} the default
+mixer.what.move_stream	move the stream to {device}
+mixer.what.port	switch {device} to {port}
+mixer.what.profile	switch {card} to {profile}
+mixer.what.read	read the {key}
+display.err.view_closed	the view was closed
+display.err.no_output	no output came for {profile}
+display.err.no_sure_output	no sound output that is surely {connector}'s (choose it in the Mixer tab)
+# bluetooth: device kinds
+bluetooth.kind.keyboard	Keyboard
+bluetooth.kind.mouse	Mouse
+bluetooth.kind.game_controller	Game Controller
+bluetooth.kind.tablet	Tablet
+bluetooth.kind.earbuds	Earbuds
+bluetooth.kind.headset	Headset
+bluetooth.kind.headphones	Headphones
+bluetooth.kind.speaker	Speaker
+bluetooth.kind.phone	Phone
+bluetooth.kind.computer	Computer
+bluetooth.kind.camera	Camera
+bluetooth.kind.printer	Printer
+bluetooth.kind.scanner	Scanner
+bluetooth.kind.modem	Modem
+bluetooth.kind.network	Network
+bluetooth.kind.display	Display
+bluetooth.kind.media_player	Media Player
+bluetooth.kind.watch	Watch
+bluetooth.kind.clock	Clock
+bluetooth.kind.remote_control	Remote Control
+bluetooth.kind.eyeglasses	Eyeglasses
+bluetooth.kind.tag	Tag
+bluetooth.kind.health_device	Health Device
+bluetooth.kind.input_device	Input Device
+bluetooth.kind.fitness_sensor	Fitness Sensor
+bluetooth.kind.sensor	Sensor
+bluetooth.kind.light	Light
+bluetooth.kind.climate_device	Climate Device
+bluetooth.kind.access_control	Access Control
+bluetooth.kind.audio_source	Audio Source
+bluetooth.kind.vehicle	Vehicle
+bluetooth.kind.appliance	Appliance
+bluetooth.kind.hearing_aid	Hearing Aid
+bluetooth.kind.device	Device
+# bluetooth: status and errors
+bluetooth.status.starting	Asking BlueZ…
+bluetooth.status.unavailable	The system D-Bus cannot be reached ({why}). Bluetooth is driven through BlueZ on the system D-Bus.
+bluetooth.status.not_running	The Bluetooth service (bluetoothd) is not running. Start it (for example: systemctl start bluetooth); this page notices when it runs.
+bluetooth.status.no_adapter	No Bluetooth adapter found. Plug one in or unblock it (rfkill); this page notices when it appears.
+bluetooth.status.error	BlueZ could not be read: {why}
+bluetooth.err.rfkill	Bluetooth is blocked (rfkill). Unblock it with the wireless switch or `rfkill unblock bluetooth`.
+bluetooth.err.not_running	The Bluetooth service (bluetoothd) is not running.
+bluetooth.err.slow	BlueZ did not answer in time.
+bluetooth.err.no_profile	The device offers no profile this computer can use. For speakers and headphones the sound server needs its Bluetooth support (PipeWire's or PulseAudio's Bluetooth module).
+bluetooth.err.no_answer	The device did not answer - is it switched on and in range?
+bluetooth.err.not_ready	The Bluetooth adapter is not ready - switch the adapter on first.
+bluetooth.err.auth_failed	Pairing failed: the PIN or passkey did not match, or the device refused.
+bluetooth.err.auth_rejected	Pairing was rejected.
+bluetooth.err.auth_canceled	Pairing was canceled.
+bluetooth.err.auth_timeout	Pairing timed out - the device or the answer did not come in time.
+bluetooth.err.connect_failed	The connection attempt failed - is the device switched on and in range?
+bluetooth.err.in_progress	Another operation on this device is still running - wait for it to finish.
+bluetooth.err.already_paired	The device is already paired.
+bluetooth.err.already_connected	The device is already connected.
+bluetooth.err.not_connected	The device is not connected.
+bluetooth.err.unknown_device	The device is no longer known to BlueZ.
+bluetooth.err.not_available	This is not available on the device or adapter.
+bluetooth.err.not_supported	The device or adapter does not support this.
+bluetooth.err.not_authorized	BlueZ refused: not authorized.
+bluetooth.err.not_permitted	The device does not allow this.
+bluetooth.err.disconnected	The connection to the system D-Bus was lost.
+bluetooth.err.gone	The device or adapter is gone.
+bluetooth.err.denied	D-Bus denied the request - is your user allowed to use Bluetooth?
+bluetooth.err.failure	BlueZ reported a failure.
+bluetooth.err.failure_detail	BlueZ reported a failure: {detail}
+bluetooth.err.invalid	BlueZ rejected the request as invalid: {detail}
+bluetooth.err.with_detail	{text} ({detail})
+bluetooth.err.operation_failed	The operation failed.
+bluetooth.keep.why.user_disconnected	disconnected here - Connect resumes
+bluetooth.keep.why.elsewhere	disconnected by another program - Play or Connect resumes
+bluetooth.keep.why.fought	it keeps being disconnected right after each reconnect (its power button, another device, another program) - Play or Connect resumes
+bluetooth.keep.why.pairing_lost	the device refused this computer's key - pair it again (Forget, then Pair)
+bluetooth.keep.why.no_profile	no audio profile this computer can use (the sound server's Bluetooth support?) - Play or Connect tries again
+bluetooth.keep.why.adapter_off	the adapter is off - resumes when it is on
+bluetooth.keep.why.removed	the device is gone - resumes when it is back
+bluetooth.keep.why.not_paired	not paired - pair it first
+bluetooth.keep.why.blocked	blocked - unblock it first
+bluetooth.keep.why.no_bluez	BlueZ is not there - resumes when it is
+bluetooth.keep.status.connected	kept connected
+bluetooth.keep.status.connecting	reconnecting (attempt {attempt})…
+bluetooth.keep.status.guess	disconnected while nothing played, and BlueZ did not say why: tried once - disconnected again, it stays so
+bluetooth.keep.status.waiting	reconnecting: attempt {attempt} in {left} s
+bluetooth.keep.status.waiting_now	reconnecting (attempt {attempt})…
+bluetooth.keep.status.stopped	keep connected paused: {why}
+bluetooth.keep.status.pending	keep connected: waiting for BlueZ
+# bluetooth tab
+bluetooth.state.connected	Connected
+bluetooth.state.paired	Paired
+bluetooth.state.trusted	Trusted
+bluetooth.state.blocked	Blocked
+bluetooth.q.confirm	Does {name} show the passkey {passkey}? Confirm only if it does.
+bluetooth.q.pin	Enter the PIN for {name} - the one it shows, or the one in its manual (often 0000 or 1234):
+bluetooth.q.passkey	Enter the 6-digit passkey {name} shows:
+bluetooth.q.display_passkey_typed	Type {passkey} on {name} and press Enter there ({n} of 6 typed).
+bluetooth.q.display_passkey	Type {passkey} on {name} and press Enter there.
+bluetooth.q.display_pin	Enter the PIN {pin} on {name}.
+bluetooth.q.authorize	Allow pairing with {name}?
+bluetooth.q.authorize_service	Allow {name} to use the service {uuid}?
+bluetooth.told.paired	Paired with {name}.
+bluetooth.told.connected	Connected to {name}.
+bluetooth.told.disconnected	Disconnected from {name}.
+bluetooth.told.forgot	Forgot {name}.
+bluetooth.told.scan_stopped	The scan stopped after 2 minutes (it keeps the radio busy); Scan looks again.
+bluetooth.fail.power	Could not switch the adapter on or off
+bluetooth.fail.scan	Could not start the scan
+bluetooth.fail.stop_scan	Could not stop the scan
+bluetooth.fail.pair	Could not pair with {name}
+bluetooth.fail.cancel_pairing	Could not cancel the pairing with {name}
+bluetooth.fail.trust	Could not change the trust of {name}
+bluetooth.fail.connect	Could not connect to {name}
+bluetooth.fail.disconnect	Could not disconnect {name}
+bluetooth.fail.remove	Could not forget {name}
+bluetooth.fail.line	{what}: {error}
+bluetooth.say.unknown_device	{name} is no longer known to BlueZ.
+bluetooth.say.waiting_output	Waiting for the audio output of {name}…
+bluetooth.say.now_output	{name} is now this player's output ({output}).
+bluetooth.say.name_why	{name}: {why}
+bluetooth.say.connecting	Connecting to {name}…
+bluetooth.say.pairing	Pairing with {name}…
+bluetooth.op.power	Switching…
+bluetooth.op.scan	Starting the scan…
+bluetooth.op.stop_scan	Stopping the scan…
+bluetooth.op.pair	Pairing…
+bluetooth.op.cancel_pairing	Canceling…
+bluetooth.op.trust	Changing trust…
+bluetooth.op.connect	Connecting…
+bluetooth.op.disconnect	Disconnecting…
+bluetooth.op.remove	Forgetting…
+bluetooth.try_again	Try again
+bluetooth.adapter	Adapter
+bluetooth.powered	Powered
+bluetooth.transport_auto	Classic + BLE
+bluetooth.transport_classic	Classic only
+bluetooth.transport_ble	BLE only
+bluetooth.transport_name	What a scan looks for
+bluetooth.transport_hint	Classic (BR/EDR): speakers, headphones, phones. BLE: earbuds, watches, sensors, trackers.
+bluetooth.scan	Scan
+bluetooth.stop_scan	Stop scan
+bluetooth.adapter_off	The adapter is off: switch it on to scan and connect.
+bluetooth.other_scan	Another program is scanning; Scan starts this player's own scan.
+bluetooth.filter_hint	Filter by name, address or type
+bluetooth.filter_name	Filter devices
+bluetooth.named_only	Named only
+bluetooth.named_only_hint	Hide devices that did not tell their name (many BLE beacons).
+bluetooth.audio_only	Audio only
+bluetooth.audio_only_hint	Only speakers, headphones and headsets.
+bluetooth.count_of	{shown} of {total} devices
+bluetooth.count.one	{count} device
+bluetooth.count.other	{count} devices
+bluetooth.none_scan	No devices - Scan looks for ones nearby (put a new one into pairing mode first).
+bluetooth.none	No devices.
+bluetooth.group_connected	Connected
+bluetooth.group_paired	Paired
+bluetooth.group_nearby	Nearby
+bluetooth.battery	battery {percent} %
+bluetooth.double_connect	Double-click to connect.
+bluetooth.double_pair	Double-click to pair.
+bluetooth.cancel_pairing	Cancel pairing
+bluetooth.pair	Pair
+bluetooth.untrust	Untrust
+bluetooth.trust	Trust
+bluetooth.trust_hint	A trusted device may connect by itself.
+bluetooth.connect	Connect
+bluetooth.disconnect	Disconnect
+bluetooth.disconnect_kept	Disconnect it: Keep connected pauses until it is connected again.
+bluetooth.disconnect_hint	Disconnect it.
+bluetooth.forget	Forget…
+bluetooth.forget_hint	Remove the device: it has to be paired again to be used.
+bluetooth.use_output	Use as audio output
+bluetooth.use_output_hint	Connect it if needed and make it this player's output once the sound server has made one for it.
+bluetooth.keep	Keep connected
+bluetooth.keep_hint	Stay connected: connected when the player starts and when it plays, connected again after a drop (waiting longer between tries, up to a minute), and, while it is connected, the player's output kept open with silence so the device and the sound server do not go idle. Disconnect here, the adapter off or the device removed pause it. It costs the device's battery.
+bluetooth.pairing_title	Bluetooth pairing
+bluetooth.pin_name	PIN
+bluetooth.passkey_name	Passkey
+bluetooth.confirm	Confirm
+bluetooth.send_pin	Send PIN
+bluetooth.send_passkey	Send passkey
+bluetooth.allow	Allow
+bluetooth.reject	Reject
+bluetooth.close	Close
+bluetooth.forget_ask	Forget {name}? It has to be paired again before it can be used.
+bluetooth.forget_yes	Forget
+bluetooth.forget_no	Keep
+# bluetooth output wait
+bluetooth.say.no_output	No audio output for it appeared within {secs} s. The device is connected, but the sound server made no output for it - its Bluetooth support (PipeWire's or PulseAudio's) may be missing, or the device offers no audio profile.
+# updates
+update.menu_check	Check for updates…
+update.window	Updates
+update.this_is	This is axross-amp {version}.
+update.not_here	Not updated here: {why}.
+update.releases_link	The releases on GitHub
+update.latest	The latest release is {version}: nothing to update.
+update.failed	The update failed: {why}
+update.as_it_was	The program is as it was.
+update.check_now	Check now
+update.asking	Asking GitHub for the latest release…
+update.is_out	axross-amp {version} is out.
+update.explain	Download and install fetches it, checks its signature and checksum and puts it in place of this program; it takes effect when the player starts again.
+update.download	Download and install
+update.release_link	The release on GitHub
+update.downloading	Downloading axross-amp {version}…
+update.progress	{done} of {total} MB
+update.cancel	Cancel
+update.in_place	axross-amp {version} is in place; it runs from the next start on.
+update.old_kept	Should it not start, the old program is kept as {previous} for its first minute: put it back in place of {path}.
+update.restart	Restart now
+update.starting	Starting axross-amp {version}…
+update.saved	axross-amp {version} is checked, but this program's folder cannot be written. The new program is {path}: put it in place of this one.
+update.mode_title	Updates (at the start, then once a day):
+update.mode_off	Off
+update.mode_notify	Say when one is out
+update.mode_install	Download and install by themselves
+update.mode_off_hint	No request to GitHub unless asked
+update.mode_notify_hint	One request to GitHub a day: a word when one is out
+update.mode_install_hint	Fetched, its signature and checksum checked, run once and put in place; it runs from the next start - nothing is restarted
+update.notice_refused	axross-amp {version} did not start here before: it is not put in place by itself again (Options › Check for updates…)
+update.notice_cannot	axross-amp {version} is out; it cannot be put in place by itself: {why} (Options › Check for updates…)
+update.notice_out	axross-amp {version} is out: Options › Check for updates…
+update.notice_installed	axross-amp {version} is installed: it runs from the next start (Options › Check for updates… restarts it now)
+update.notice_not_installed	The update was not installed: {why}
+update.notice_kept	axross-amp {version} is checked and kept as {path}: this program's folder cannot be written - put it in place by hand
+update.restart_back	{why}; the old program was put back - this is axross-amp {version}
+update.restart_not_back	{why}; the old program could not be put back ({error}): it is {path}
+update.quit_download	An update is being downloaded and put in place. Quitting now stops it: the program stays as it is, and the update can be downloaded again.
+update.quit_restarting	The new version is starting. Quitting now stops watching its start: should it fail, the old program is not put back by itself.
+update.why_cargo	installed with cargo: update with "cargo install axross-amp"
+update.why_source	a build from the source tree: update the checkout and build again
+update.why_unsupported	the releases have no program for {os} on {arch}
+update.why_packaged	installed by a package (built without the updater): update it with the package manager
+update.unwritable	{folder} cannot be written ({error})
+# why a track cannot be played (engine, network)
+engine.err.no_file	no such file
+engine.err.not_a_file	not a file
+engine.err.empty	the file is empty
+engine.err.cut_short	the file is empty or cut short
+engine.err.not_audio	not a supported audio file ({why})
+engine.err.cannot_decode	cannot decode it ({why})
+engine.err.unreadable	it could not be read
+engine.err.server_ended	the server ended it
+engine.err.stream_broke	the stream broke off ({why})
+engine.notice.reconnect	The stream broke off ({why}) - connecting again ({tries} of {max})…
+engine.err.no_device	no audio device
+engine.err.no_output	no audio output
+engine.err.no_buffer	no buffer size
+engine.err.sample_format	sample format {format} not supported
+engine.output_missing	{name} - the output chosen is not there
+net.err.no_data	no data for {secs} s
+net.err.server_answered	the server answered {code}
+net.err.long_head	an answer with too long a head
+net.err.closed	the server closed the connection
+net.err.server_status	the server answered {status}
+net.err.playlist_unreadable	the playlist could not be read ({why})
+net.err.hls	an HLS stream (segments in an .m3u8) - not supported
+net.err.no_stream	the playlist names no http(s) stream
+net.err.too_deep	playlists point to playlists too deep
+net.err.no_network	no network in this build: only the device's own files play
+# graphics: two GPUs (notes in Options)
+gpu.display_on	Two GPUs: the display is on the {vendor} one - nothing to ask for
+gpu.held_by	Two GPUs: the {vendor} one is held by {driver} (not a graphics driver) - nothing to ask for
+gpu.draws_already	Two GPUs: {vendor} draws the screen already - nothing to ask for
+gpu.environment	Two GPUs ({integrated} and {dedicated}): the environment chooses ({set} set) - left as it is
+gpu.integrated_used	Two GPUs: the integrated one ({vendor}) is used, as the setting says
+gpu.nvidia	Dedicated GPU (NVIDIA, its own driver) asked for through PRIME render offload{egl}
+gpu.nvidia_egl	NVIDIA's EGL vendor file was not found, OpenGL may stay on the integrated GPU
+gpu.no_vulkan	no Vulkan loader is installed (Debian and Ubuntu: libvulkan1, Fedora: vulkan-loader, Arch: vulkan-icd-loader) - drawn with OpenGL
+gpu.mesa	Dedicated GPU ({vendor}, driver {driver}) asked for through DRI_PRIME
+gpu.driver_unknown	unknown
+gpu.gave_no_window	The dedicated GPU gave no window: the integrated one is used
+player.seek_bar_hint	Seek: click or drag the bar, ←/→ (focused), J/L (15 s)
+volume.bar_hint	Volume (↑/↓ focused, the wheel)
+# graphics could not be set up
+cli.msg.graphics_failed	axross-amp: the window's graphics could not be set up: {error}\nAnother adapter or backend can be asked for at the start:\n  WGPU_BACKEND=gl axross-amp          OpenGL in place of Vulkan / DX12 / Metal (also: vulkan, dx12, metal)\n  WGPU_POWER_PREF=high axross-amp     the dedicated GPU (low: the integrated one)\n  WGPU_ADAPTER_NAME=intel axross-amp  the adapter whose name holds the word\nThe setting itself is "graphics" ("auto", "low", "high") in {path}.
+# pictures: words drawn in them, album head, saving
+viz.off	Visualization off
+viz.reading	Reading the track…
+viz.reading_done	Reading the track… {percent} %
+viz.heard	What was heard, the last 20 s
+viz.true_peak	True peak {db} dBTP
+viz.lra	LRA {range} LU · measured {time}
+viz.target	target {lufs} LUFS - {name}
+viz.target_default	target
+viz.integrated	integrated (EBU R128)
+viz.short_term	short-term, the last minute
+viz.key_minor	{note} minor
+viz.key_major	{note} major
+album.various	Various artists
+picture.showing_on	Showing on {label}
+picture.showing_on_hint	Showing on {label}\nD or Escape there brings it back
+picture.detached_said	The picture is in a window of its own - click to bring it back
+picture.detached_hint	The picture is in a window of its own\nClick here or Escape there brings it back
+save.failed	Cannot save {what}: {why}
+bluetooth.kind.audio_device	Audio Device
+# pactl
+mixer.err.pactl_missing	pactl is not installed
+mixer.err.pactl_slow	pactl {args} took longer than {secs} s
