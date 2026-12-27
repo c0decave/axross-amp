@@ -54,6 +54,7 @@ Every file, every library, per system: [Install](INSTALL.md).
 axross-amp                          # the last playlist
 axross-amp ~/Music/album/           # add a folder and play it
 axross-amp --foreground song.flac   # stays in the terminal (-F)
+axross-amp --lang pl                # Polish (de, en, pl, es)
 ```
 
 - **From a terminal** it goes to the background (Linux, macOS); a failed start prints the log's
@@ -62,6 +63,8 @@ axross-amp --foreground song.flac   # stays in the terminal (-F)
 - **Main keys**: Space play / pause, ← / → seek, V next visualization, D show on a display,
   F11 full screen, Ctrl+F filter.
 - **Quit**: ⚙ → Quit or Ctrl+Q (⌘Q) on every tab; it asks first while an update is downloading.
+- **Language**: German, English, Polish and Spanish. `--lang` decides first, then *Options › Language*, then the
+  variable `AXROSS_LANG`, then the system's language; where that is none of the four, German. The logs stay English.
 
 Every option and key, the log's path, quitting on macOS: [Keys and command line](KEYS.md).
 

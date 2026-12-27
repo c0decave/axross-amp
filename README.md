@@ -23,22 +23,6 @@ system mixer and Bluetooth built in. Linux, macOS and Windows.
   </tr>
 </table>
 
-## Languages
-
-The window, `--help` and the command line speak German, English, Polish and Spanish: the system's
-language where it is one of them, else German; `--lang de|en|pl|es`, the variable `AXROSS_LANG` and
-*Options › Language* choose another (a change applies at once). Track titles, artists, file names, tags,
-stream metadata and device names are shown as they are. This README is also in
-[Deutsch](README_de.md), [Polski](README_pl.md) and [Español](README_es.md).
-
-<table>
-  <tr>
-    <td><img src="docs/screenshots/window-de.png" alt="The window in German"></td>
-    <td><img src="docs/screenshots/window-pl.png" alt="The window in Polish"></td>
-    <td><img src="docs/screenshots/window-es.png" alt="The window in Spanish"></td>
-  </tr>
-</table>
-
 ## Why axross-amp
 
 - **Plays almost anything** - MP3, FLAC, Ogg Vorbis, Opus, AAC / M4A, ALAC, WAV, AIFF, CAF, folders, M3U / PLS and internet radio
@@ -90,6 +74,7 @@ updates…*, signed and self-tested: [Updates](docs/README-extended.md#updates).
 
 ## More
 
+- **Languages**: German, English, Polish and Spanish - the system's language, `--lang xx`, *Options › Language*; this README in [Deutsch](README_de.md), [Polski](README_pl.md), [Español](README_es.md)
 - **[Extended README](docs/README-extended.md)** - the overview of every area, with a page each for install, keys, sound, the window, graphics, Bluetooth, updates, building
 - [Faces](docs/FACES.md) · [Designs](docs/DESIGNS.md) · [Themes](docs/THEMES.md) · [Show on display](docs/DISPLAY.md) · [Known limitations](docs/LIMITATIONS.md) · [Changelog](CHANGELOG.md)
 - Build from source: `cargo build --release` ([Build](docs/README-extended.md#build))
