@@ -70,6 +70,8 @@ fn calls(log: &Path) -> Vec<Vec<String>> {
 
 #[test]
 fn lists_commands_live_updates_and_failures_against_the_fake_pactl() {
+    // (the errors are sentences of the catalogue; the program loads it at its start)
+    axross_amp::i18n::load(axross_amp::CATALOGS, axross_amp::i18n::Lang::En);
     let dir = scratch::Scratch::new("mixer");
     let Some((state, log)) = install(&dir) else {
         eprintln!("AMP_FAKE_PACTL not set: skipped");

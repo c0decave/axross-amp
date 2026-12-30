@@ -68,6 +68,8 @@ const A2DP: &str = "0000110b-0000-1000-8000-00805f9b34fb";
 
 #[test]
 fn power_scan_pair_every_question_connect_and_forget_against_the_fake_bluez() {
+    // (the errors are sentences of the catalogue; the program loads it at its start)
+    axross_amp::i18n::load(axross_amp::CATALOGS, axross_amp::i18n::Lang::En);
     let Some(mut bus) = Bus::start() else {
         eprintln!("AMP_FAKE_BLUEZ or dbus-daemon missing: skipped");
         return;
