@@ -237,6 +237,7 @@ fn names(dir: &Path) -> Vec<String> {
 
 #[test]
 fn ok_version_tricks_are_refused() {
+    axross_amp::english_for_tests();
     let api = |tag: &str| {
         serde_json::json!({"tag_name": tag, "draft": false, "prerelease": false, "assets": []})
             .to_string()
@@ -281,6 +282,7 @@ fn ok_version_tricks_are_refused() {
 
 #[test]
 fn ok_older_or_equal_version_never_downloaded() {
+    axross_amp::english_for_tests();
     let dir = Dir::new("downgrade");
     let gh = FakeGitHub::default();
     let key = keypair();
@@ -308,6 +310,7 @@ fn ok_older_or_equal_version_never_downloaded() {
 
 #[test]
 fn ok_hostile_urls_and_redirects_refused() {
+    axross_amp::english_for_tests();
     let bad = [
         "http://github.com/x",
         "https://github.com.evil.com/x",
@@ -394,6 +397,7 @@ fn ok_hostile_urls_and_redirects_refused() {
 
 #[test]
 fn ok_size_caps_hold_and_nothing_is_left() {
+    axross_amp::english_for_tests();
     // Content-Length over the cap: refused before a byte is read
     let gh = FakeGitHub::default();
     gh.set(
@@ -457,6 +461,7 @@ fn ok_size_caps_hold_and_nothing_is_left() {
 
 #[test]
 fn ok_signature_and_sums_checks() {
+    axross_amp::english_for_tests();
     let dir = Dir::new("sig");
     let install = linux_at(&dir.join("axross-amp"));
     let key = keypair();
@@ -527,6 +532,7 @@ fn ok_signature_and_sums_checks() {
 
 #[test]
 fn ok_release_json_cannot_choose_a_path_or_a_host() {
+    axross_amp::english_for_tests();
     let asset = |name: &str, url: &str| serde_json::json!({"name": name, "size": 10, "browser_download_url": url});
     let api = serde_json::json!({
     "tag_name": TAG, "assets": [
@@ -553,6 +559,7 @@ fn counting_net() -> Network {
 
 #[test]
 fn ok_off_asks_nothing_not_even_networkmanager() {
+    axross_amp::english_for_tests();
     let dir = Dir::new("off");
     let gh = Arc::new(FakeGitHub::default());
     let key = keypair();
@@ -584,6 +591,7 @@ fn ok_off_asks_nothing_not_even_networkmanager() {
 #[test]
 #[ignore]
 fn r16_inner_env_no_check() {
+    axross_amp::english_for_tests();
     let dir = Dir::new("env-inner");
     let gh = Arc::new(FakeGitHub::default());
     let key = keypair();
@@ -609,6 +617,7 @@ fn r16_inner_env_no_check() {
 
 #[test]
 fn ok_env_variable_turns_background_checks_off() {
+    axross_amp::english_for_tests();
     let me = std::env::current_exe().unwrap();
     let run = |value: Option<&str>| {
         let mut c = std::process::Command::new(&me);
@@ -637,6 +646,7 @@ fn ok_env_variable_turns_background_checks_off() {
 /// fetched again.
 #[test]
 fn by_themselves_an_unwritable_folder_is_said_and_nothing_fetched_again() {
+    axross_amp::english_for_tests();
     let dir = Dir::new("auto-ro");
     let gh = Arc::new(FakeGitHub::default());
     let key = keypair();
@@ -686,6 +696,7 @@ fn by_themselves_an_unwritable_folder_is_said_and_nothing_fetched_again() {
 /// every start - the release is refused here for good (review 16, M4).
 #[test]
 fn by_themselves_a_release_that_failed_its_self_test_is_not_fetched_again() {
+    axross_amp::english_for_tests();
     let dir = Dir::new("auto-selftest");
     let gh = Arc::new(FakeGitHub::default());
     let key = keypair();
@@ -723,6 +734,7 @@ fn by_themselves_a_release_that_failed_its_self_test_is_not_fetched_again() {
 /// 16, M4).
 #[test]
 fn a_rolled_back_release_is_not_put_in_place_again_by_itself() {
+    axross_amp::english_for_tests();
     let dir = Dir::new("auto-rollback");
     let gh = Arc::new(FakeGitHub::default());
     let key = keypair();
@@ -769,6 +781,7 @@ fn a_rolled_back_release_is_not_put_in_place_again_by_itself() {
 /// program as `.previous`, the old one lost (review 16, L2).
 #[test]
 fn two_players_by_themselves_keep_the_old_program() {
+    axross_amp::english_for_tests();
     let dir = Dir::new("two");
     let gh = Arc::new(FakeGitHub::default());
     let key = keypair();
@@ -806,6 +819,7 @@ fn two_players_by_themselves_keep_the_old_program() {
 /// started"), with that notice (review 17, L4).
 #[test]
 fn a_second_player_after_the_first_updated_downloads_nothing() {
+    axross_amp::english_for_tests();
     let dir = Dir::new("second");
     let gh = Arc::new(FakeGitHub::default());
     let key = keypair();
@@ -840,6 +854,7 @@ fn a_second_player_after_the_first_updated_downloads_nothing() {
 /// downloaded or put in place (review 16, L3).
 #[test]
 fn off_chosen_while_a_check_is_under_way_stops_it() {
+    axross_amp::english_for_tests();
     let dir = Dir::new("auto-off");
     let gh = Arc::new(FakeGitHub::default());
     let key = keypair();
@@ -871,6 +886,7 @@ fn off_chosen_while_a_check_is_under_way_stops_it() {
 /// copy followed it and overwrote that file (review 16, L4).
 #[test]
 fn a_previous_that_is_a_link_is_not_followed() {
+    axross_amp::english_for_tests();
     let dir = Dir::new("prevlink");
     let outside = Dir::new("prevlink-victim");
     let victim = outside.join("victim");
@@ -901,6 +917,7 @@ fn install_fn(got: &Downloaded) -> Result<Installed, String> {
 /// `.previous` a directory: every update fails, for good.
 #[test]
 fn edge_previous_directory_blocks_every_update() {
+    axross_amp::english_for_tests();
     let dir = Dir::new("prevdir");
     let target = dir.join("axross-amp");
     let install = linux_at(&target);
@@ -931,6 +948,7 @@ fn script(dir: &Path, name: &str, body: &str) -> PathBuf {
 /// Updates window's stage and every later check with it (review 16, L5).
 #[test]
 fn the_self_test_keeps_its_bound_when_a_child_keeps_the_pipe() {
+    axross_amp::english_for_tests();
     let dir = Dir::new("selftest-hang");
     let v = Version(99, 0, 0);
     let p = script(
@@ -953,6 +971,7 @@ fn the_self_test_keeps_its_bound_when_a_child_keeps_the_pipe() {
 /// that works is judged "did not answer". (Safe: refused; noted only.)
 #[test]
 fn edge_self_test_large_output_blocks_until_killed() {
+    axross_amp::english_for_tests();
     let dir = Dir::new("selftest-flood");
     let v = Version(99, 0, 0);
     let p = script(
@@ -979,6 +998,7 @@ fn edge_self_test_large_output_blocks_until_killed() {
 /// said; a new installation says when one is out (review 16, M3).
 #[test]
 fn a_player_of_0_15_keeps_its_choice() {
+    axross_amp::english_for_tests();
     let dir = Dir::new("migrate");
     let path = dir.join("axross-amp.json");
     // what 0.15 wrote for a user who never ticked "Check for updates at start"
