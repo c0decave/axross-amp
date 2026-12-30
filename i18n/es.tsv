@@ -3,7 +3,7 @@ cli.help.usage	axross-amp [--foreground] [--new-instance] [--lang de|en|pl|es] [
 cli.help.about	Reproduce audio local (MP3, FLAC, Ogg Vorbis, Opus, AAC / M4A, ALAC, WAV, AIFF, CAF),\ncarpetas y listas M3U / PLS, y radio por internet con su URL http(s).\nLa pestaña Mezclador maneja el servidor de sonido (pactl), la pestaña Bluetooth maneja BlueZ.\nUn reproductor que ya está abierto (Linux) recibe los archivos de un segundo inicio;\ncon --new-instance se inicia otro de todos modos.
 cli.help.detach	Iniciado desde una terminal, pasa a segundo plano y el prompt vuelve;\nescribe en ~/.cache/axross-amp/detached.log (macOS:\n~/Library/Caches/axross-amp/detached.log). Un inicio que falla en menos de dos\nsegundos se avisa allí mismo (código de salida 1); uno que sigue iniciándose pasados\ndos segundos continúa en segundo plano y lo dice (código de salida 0).\n--foreground (-F) lo mantiene en la terminal, y --debug también.
 cli.help.options	--version dice qué versión es, --help (-h) este texto, --adapters cada\nadaptador gráfico encontrado y el que usaría la ventana para dibujar. (--self-test y --after-update son\ndel actualizador: una versión nueva que se ejecuta una vez antes de instalarla, y el inicio\ncon «Reiniciar ahora».)
-cli.help.lang	--lang de|en|pl|es elige el idioma de los textos (igual que la entrada Idioma en\nOpciones y la variable AXROSS_LANG); sin ninguno decide el idioma del sistema,\ny alemán si no es ninguno de los cuatro.
+cli.help.lang	--lang de|en|pl|es elige el idioma de los textos. Sin él, por este orden: la variable\nAXROSS_LANG, la entrada Idioma en Opciones, el idioma del sistema; si ninguno es\nuno de los cuatro, alemán.
 cli.help.log	El registro está en ~/.local/state/axross-amp/logs/axross-amp.log (macOS:\n~/Library/Logs/axross-amp, Windows: %LOCALAPPDATA%\\axross-amp\\logs), con\ncrash.log al lado: una línea por cada inicio y cada pánico, y la pila de\ncada hilo con kill -USR1 <pid> o cuando la ventana deja de responder durante 5 s.\n--debug escribe más en él y también en la terminal. (El registro sigue en inglés.)
 cli.help.gpu	En un portátil Linux con dos GPU, Opciones -> Gráficos -> Alto rendimiento\n(o Automático en un equipo sin batería) pide la dedicada\nmediante PRIME render offload; una ventana que no puede dárselo se crea de nuevo\nen la integrada.
 cli.help.keys	Teclas: Space reproducir / pausa, Left / Right avanzar o retroceder 5 s (Shift: 30 s), Ctrl+Left /\nRight anterior / siguiente, Up / Down o + / - volumen, Home el comienzo de la pista,\nM silencio, N siguiente, P anterior, V / Shift+V la visualización siguiente / anterior,\nJ / L 15 s atrás / adelante, D las imágenes en otra pantalla, F11 pantalla completa,\nEsc salir de la pantalla completa o de la imagen grande (o cierra un diálogo, la\nvista de pantalla), Ctrl+F el filtro de la lista;\nen la lista Ctrl+Up / Down eligen una pista, Alt+Up / Down la mueven, Enter\nla reproduce, Delete la quita, Ctrl+Z deshace.\nLa rueda del ratón avanza o retrocede sobre la posición y ajusta el volumen sobre su control.
@@ -22,9 +22,12 @@ status.add_failed	No se puede añadir: {why}
 status.adding.one	Añadiendo… {count} pista encontrada
 status.adding.other	Añadiendo… {count} pistas encontradas
 status.nothing_to_add	No hay nada que añadir.
-status.added	{n} añadidas
-status.added_skipped	{n} añadidas, {skipped} omitidas (no son audio)
-status.already_in_playlist	{n} ya están en la lista (no se añadieron de nuevo)
+status.added.one	{count} añadida
+status.added.other	{count} añadidas
+status.skipped.one	{count} omitida (no es audio)
+status.skipped.other	{count} omitidas (no son audio)
+status.already_in_playlist.one	{count} ya está en la lista (no se añadió de nuevo)
+status.already_in_playlist.other	{count} ya están en la lista (no se añadieron de nuevo)
 status.playlist_full	la lista admite como máximo {max} pistas: el resto se dejó fuera
 status.undone.one	Deshecho: la lista vuelve a tener su {count} pista.
 status.undone.other	Deshecho: la lista vuelve a tener sus {count} pistas.
@@ -309,6 +312,7 @@ options.frame_rate	Límite de fotogramas
 options.hide_cursor	Ocultar el puntero en pantalla completa
 options.language	Idioma
 options.language_auto	Sistema
+options.language_forced	Ahora decide {by}; lo que elijas aquí vale cuando no esté.
 options.graphics	Gráficos
 graphics.auto_hint	En un equipo con batería, la GPU integrada; en uno sin batería, la dedicada; un adaptador por software solo donde no hay GPU
 graphics.saving_hint	La GPU integrada donde la haya, también en un equipo de sobremesa
@@ -546,7 +550,13 @@ mixer.what.default	establecer {name} como predeterminado
 mixer.what.move_stream	mover la emisión a {device}
 mixer.what.port	cambiar {device} a {port}
 mixer.what.profile	cambiar {card} a {profile}
-mixer.what.read	leer {key}
+mixer.what.read_sinks	leer las salidas
+mixer.what.read_sources	leer las entradas
+mixer.what.read_playback	leer las emisiones de reproducción
+mixer.what.read_recording	leer las emisiones de grabación
+mixer.what.read_cards	leer las tarjetas de sonido
+mixer.what.read_default_sink	leer la salida predeterminada
+mixer.what.read_default_source	leer la entrada predeterminada
 display.err.view_closed	la vista se cerró
 display.err.no_output	no apareció ninguna salida para {profile}
 display.err.no_sure_output	ninguna salida de sonido que sea con seguridad de {connector} (elígela en la pestaña Mezclador)
@@ -842,8 +852,58 @@ picture.showing_on	Mostrándose en {label}
 picture.showing_on_hint	Mostrándose en {label}\nD o Escape allí lo trae de vuelta
 picture.detached_said	La imagen está en una ventana propia: haz clic para traerla de vuelta
 picture.detached_hint	La imagen está en una ventana propia\nUn clic aquí o Escape allí la trae de vuelta
-save.failed	No se puede guardar {what}: {why}
+save.failed_state	No se puede guardar el estado del reproductor: {why}
+save.failed_equalizer	No se puede guardar el ecualizador: {why}
+save.failed_output	No se puede guardar la salida: {why}
+save.failed_settings	No se pueden guardar los ajustes: {why}
 bluetooth.kind.audio_device	Dispositivo de audio
 # pactl
 mixer.err.pactl_missing	pactl no está instalado
 mixer.err.pactl_slow	pactl {args} tardó más de {secs} s
+update.err.not_json	la respuesta de GitHub no es JSON
+update.err.no_tag	la versión publicada no tiene etiqueta
+update.err.bad_tag	la etiqueta {tag} de la versión publicada no es un número de versión
+update.err.draft	la última versión publicada es un borrador o una versión preliminar
+update.err.not_https	no es una dirección https
+update.err.user_name	una dirección con nombre de usuario
+update.err.port	una dirección con puerto
+update.err.not_github	{host} no es GitHub
+update.err.redirect	{host} redirigió sin una dirección https
+update.err.refused	{host} rechazó la petición ({status}): quizá demasiadas consultas; vuelve a intentarlo en una hora
+update.err.not_found	{host}: no encontrado (404)
+update.err.answered	{host} respondió {status}
+update.err.larger	{host}: el archivo tiene más de {max} bytes
+update.err.cancelled	cancelado
+update.err.redirects	más de {max} redirecciones
+update.err.no_network	esta compilación no tiene acceso a la red
+update.err.sig_size	{file} tiene {bytes} bytes y no es una firma Ed25519
+update.err.no_key	{file} no está firmado con una clave de publicación utilizable: no hay ninguna fijada (una clave de ceros, de orden pequeño o no canónica no cuenta)
+update.err.wrong_key	{file} no está firmado con la clave de publicación de axross-amp
+update.err.sums_long	{file} tiene demasiadas líneas
+update.err.sums_no_name	{file}: una línea sin nombre
+update.err.sums_no_sum	{file}: una línea sin SHA-256
+update.err.sums_plain	{file}: un nombre de archivo con caracteres no permitidos
+update.err.sums_twice	{file} nombra un archivo dos veces
+update.err.not_newer	{version} no es más nueva que este programa ({current})
+update.err.no_file_for	la versión publicada no tiene archivo para este programa
+update.err.lacks	a la versión publicada le falta {name}
+update.err.unsigned	la versión publicada no está firmada (falta {file})
+update.err.not_text	{file} no es texto
+update.err.no_entry	{file} no tiene entrada para {name}
+update.err.digest	la suma de {name} que da GitHub no es la firmada
+update.err.size	{name} tiene {bytes} bytes; como mucho se descargan {max}
+update.err.short	{name}: solo llegaron {got} de {size} bytes
+update.err.sha	{name}: la suma SHA-256 no es la firmada
+update.err.cannot_run	no se puede ejecutar aquí ({error})
+update.err.no_answer	no respondió en {secs} s
+update.err.no_start	no arranca aquí ({status})
+update.err.no_start_said	no arranca aquí ({status}: {said})
+update.err.unwritable_new	no se puede escribir en la carpeta del programa; el programa nuevo está en {path}
+update.err.changed_download	el archivo descargado cambió después de comprobarlo
+update.err.changed_target	{path} cambió desde que arrancó este reproductor (otro lo actualizó): ya es el programa nuevo
+update.err.not_installed	axross-amp {version} no se instaló: {why}; se conserva este
+update.err.folder_in_way	{path} es una carpeta: muévela para actualizar
+update.err.changed_new	el programa nuevo cambió después de comprobarlo; no se arrancó
+update.err.ended	el programa nuevo terminó al arrancar ({status})
+update.err.missing	{path} no está
+update.err.busy	otro axross-amp está instalando una actualización

@@ -1556,14 +1556,18 @@ impl App {
         let mut status = match (count, collected.skipped.len()) {
             (0, 0) if offered == 0 => t!("status.nothing_to_add"),
             (0, 0) => String::new(),
-            (n, 0) => t!("status.added", n = n),
-            (n, s) => t!("status.added_skipped", n = n, skipped = s),
+            (n, 0) => t!("status.added", count = n),
+            (n, s) => format!(
+                "{}, {}",
+                t!("status.added", count = n),
+                t!("status.skipped", count = s)
+            ),
         };
         if again > 0 {
             if !status.is_empty() {
                 status.push_str("; ");
             }
-            status.push_str(&t!("status.already_in_playlist", n = again));
+            status.push_str(&t!("status.already_in_playlist", count = again));
         }
         if collected.truncated || count + again < offered {
             if !status.is_empty() {
@@ -4023,7 +4027,7 @@ impl App {
                         .flat_map(faces_of)
                         .map(|f| {
                             ui.painter()
-                                .layout_no_wrap(f.name.to_owned(), font.clone(), Color32::WHITE)
+                                .layout_no_wrap(viz::label(f.key), font.clone(), Color32::WHITE)
                                 .size()
                                 .x
                         })
@@ -4606,27 +4610,40 @@ impl App {
         // take no less smoothing and no faster a fall than the ranges here
         // whatever the file says: at their extremes the faces flashed)
         let edits = egui::SliderClamping::Edits;
-        ui.add(
-            egui::Slider::new(&mut o.bars, 8..=128)
-                .clamping(edits)
-                .text(t!("options.bars")),
+        // (beside its slider a long word made the menu wider than a narrow
+        // window, and every row above it was cut: above it there)
+        let stacked = ui.ctx().content_rect().width() < 560.0;
+        let slider = |ui: &mut Ui, slider: egui::Slider<'_>, words: String| {
+            if stacked {
+                ui.label(words);
+                ui.add(slider)
+            } else {
+                ui.add(slider.text(words))
+            }
+        };
+        slider(
+            ui,
+            egui::Slider::new(&mut o.bars, 8..=128).clamping(edits),
+            t!("options.bars"),
         );
-        ui.add(
+        slider(
+            ui,
             egui::Slider::new(&mut o.smoothing, crate::analyzer::SAFE_SMOOTHING..=95)
-                .clamping(edits)
-                .text(t!("options.smoothing")),
+                .clamping(edits),
+            t!("options.smoothing"),
         )
         .on_hover_text(t!("options.smoothing_hint"));
-        ui.add(
+        slider(
+            ui,
             egui::Slider::new(&mut o.peak_fall, 5..=crate::analyzer::SAFE_PEAK_FALL)
-                .clamping(edits)
-                .text(t!("options.peak_fall")),
+                .clamping(edits),
+            t!("options.peak_fall"),
         )
         .on_hover_text(t!("options.peak_fall_hint"));
-        ui.add(
-            egui::Slider::new(&mut o.fps, 10..=60)
-                .clamping(edits)
-                .text(t!("options.frame_rate")),
+        slider(
+            ui,
+            egui::Slider::new(&mut o.fps, 10..=60).clamping(edits),
+            t!("options.frame_rate"),
         );
         ui.checkbox(&mut o.hide_cursor, t!("options.hide_cursor"));
         if o != self.options {
@@ -4652,6 +4669,16 @@ impl App {
             if ui.radio(chosen == l.code(), l.native_name()).clicked() {
                 pick = Some(l.code().to_owned());
             }
+        }
+        if let Some(by) = crate::language_forced_by() {
+            ui.add(
+                egui::Label::new(
+                    RichText::new(t!("options.language_forced", by = by))
+                        .small()
+                        .weak(),
+                )
+                .wrap(),
+            );
         }
         if let Some(code) = pick.filter(|c| *c != self.amp.language) {
             crate::apply_language(&code);
@@ -7328,6 +7355,10 @@ impl App {
     }
 
     fn file_dialog(&mut self, ctx: &egui::Context) {
+        // (a narrow window has no room for the places beside the buttons:
+        // the dialog's lower row was cut off at its left - its filter and,
+        // in German, its Cancel button)
+        self.dialog.config_mut().show_left_panel = ctx.content_rect().width() >= DIALOG_PLACES_FROM;
         self.dialog.update(ctx);
         match self.picking {
             Picking::Files => {
@@ -7988,6 +8019,9 @@ pub(crate) fn loudness_name(raw: &str) -> String {
 }
 
 /// The file dialog with its texts in the language in use.
+/// The narrowest window in which the file dialog shows its places.
+const DIALOG_PLACES_FROM: f32 = 520.0;
+
 fn new_dialog() -> FileDialog {
     let labels = FileDialogLabels {
         title_select_directory: format!("📁 {}", t!("filedialog.title_select_directory")),

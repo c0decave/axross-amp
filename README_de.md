@@ -24,7 +24,8 @@ eingebautem System-Mixer und Bluetooth. Linux, macOS und Windows.
 </table>
 
 Das Programm spricht Deutsch, Englisch, Polnisch und Spanisch: Es nimmt die Sprache des Systems
-(sonst Deutsch); `--lang de|en|pl|es`, die Variable `AXROSS_LANG` und *Optionen › Sprache* ändern das.
+(sonst Deutsch). Ändern kannst du das mit `--lang=xx`, der Variable `AXROSS_LANG` oder *Optionen › Sprache*
+(in dieser Reihenfolge gilt das Erste).
 
 <table>
   <tr>
@@ -66,7 +67,7 @@ axross-amp ~/Music/album/                 # einen Ordner hinzufügen und abspiel
 axross-amp https://example.org/radio.mp3  # ein Internetradio-Stream
 axross-amp --foreground song.flac         # im Terminal bleiben (-F); sonst geht es in den Hintergrund
 axross-amp --adapters                     # die Grafikadapter auflisten, für einen Fehlerbericht
-axross-amp --lang pl                      # die Sprache der Texte (de, en, pl, es)
+axross-amp --lang=pl                      # die Sprache der Texte (de, en, pl, es)
 ```
 
 Tasten: Space spielt und pausiert, V wechselt die Visualisierung, D zeigt die Bilder auf einer

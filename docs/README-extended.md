@@ -63,8 +63,8 @@ axross-amp --lang pl                # Polish (de, en, pl, es)
 - **Main keys**: Space play / pause, ← / → seek, V next visualization, D show on a display,
   F11 full screen, Ctrl+F filter.
 - **Quit**: ⚙ → Quit or Ctrl+Q (⌘Q) on every tab; it asks first while an update is downloading.
-- **Language**: German, English, Polish and Spanish. `--lang` decides first, then *Options › Language*, then the
-  variable `AXROSS_LANG`, then the system's language; where that is none of the four, German. The logs stay English.
+- **Language**: German, English, Polish and Spanish. First hit wins: `--lang=xx`, the variable `AXROSS_LANG`,
+  *Options › Language*, the system's language, German. The logs stay English.
 
 Every option and key, the log's path, quitting on macOS: [Keys and command line](KEYS.md).
 

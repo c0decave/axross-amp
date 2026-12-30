@@ -3,7 +3,7 @@ cli.help.usage	axross-amp [--foreground] [--new-instance] [--lang de|en|pl|es] [
 cli.help.about	Odtwarza lokalne pliki audio (MP3, FLAC, Ogg Vorbis, Opus, AAC / M4A, ALAC, WAV, AIFF, CAF),\nfoldery i playlisty M3U / PLS oraz radio internetowe pod adresem http(s).\nKarta Mikser steruje serwerem dźwięku (pactl), karta Bluetooth – BlueZ.\nDziałający już odtwarzacz (Linux) przejmuje pliki z drugiego uruchomienia;\n--new-instance uruchamia mimo to kolejny.
 cli.help.detach	Uruchomiony z terminala przechodzi w tło, a znak zachęty wraca;\nzapisuje do ~/.cache/axross-amp/detached.log (macOS:\n~/Library/Caches/axross-amp/detached.log). Start, który nie powiedzie się w ciągu dwóch\nsekund, jest zgłaszany tam i od razu (kod wyjścia 1); start trwający dłużej niż dwie\nsekundy toczy się dalej w tle i mówi o tym (kod wyjścia 0).\n--foreground (-F) zostawia go w terminalu, tak samo --debug.
 cli.help.options	--version podaje wersję, --help (-h) ten tekst, --adapters każdą znalezioną\nkartę graficzną i tę, którą okno wykorzysta do rysowania. (--self-test i --after-update należą\ndo aktualizatora: nowe wydanie uruchomione raz przed podmianą oraz start\npo „Uruchom ponownie teraz”.)
-cli.help.lang	--lang de|en|pl|es wybiera język tekstów (tak samo pozycja Język w Opcjach\ni zmienna AXROSS_LANG); bez żadnego z nich decyduje język systemu,\na jeśli to żaden z czterech – niemiecki.
+cli.help.lang	--lang de|en|pl|es wybiera język tekstów. Bez tego kolejno: zmienna AXROSS_LANG,\npozycja Język w Opcjach, język systemu; jeśli żadne nie jest jednym z czterech,\nobowiązuje niemiecki.
 cli.help.log	Dziennik to ~/.local/state/axross-amp/logs/axross-amp.log (macOS:\n~/Library/Logs/axross-amp, Windows: %LOCALAPPDATA%\\axross-amp\\logs), obok niego\ncrash.log: wiersz dla każdego uruchomienia i każdej paniki oraz stos każdego\nwątku po kill -USR1 <pid> lub gdy okno przez 5 s nie odpowiada.\n--debug zapisuje więcej, także w terminalu. (Dziennik pozostaje po angielsku.)
 cli.help.gpu	Na laptopie z Linuksem z dwiema kartami graficznymi Opcje -> Grafika -> Wysoka wydajność\n(lub Automatycznie na maszynie bez baterii) żąda karty dedykowanej\nprzez PRIME render offload; okno, którego nie da się na niej utworzyć, powstaje\nponownie na zintegrowanej.
 cli.help.keys	Klawisze: Space odtwarzanie / pauza, Left / Right przewijanie o 5 s (Shift: 30 s), Ctrl+Left /\nRight poprzedni / następny, Up / Down lub + / - głośność, Home początek utworu,\nM wyciszenie, N następny, P poprzedni, V / Shift+V następna / poprzednia wizualizacja,\nJ / L 15 s wstecz / do przodu, D obrazy na innym ekranie, F11 pełny ekran,\nEsc wyjście z pełnego ekranu lub z dużego obrazu (albo zamyka okno dialogowe,\nwidok ekranu), Ctrl+F filtr playlisty;\nna playliście Ctrl+Up / Down wybierają utwór, Alt+Up / Down przesuwają go, Enter\nodtwarza go, Delete usuwa go, Ctrl+Z cofa.\nKółko myszy przewija nad pozycją i ustawia głośność nad suwakiem.
@@ -24,9 +24,18 @@ status.adding.few	Dodawanie… znaleziono {count} utwory
 status.adding.many	Dodawanie… znaleziono {count} utworów
 status.adding.other	Dodawanie… znaleziono {count} utworu
 status.nothing_to_add	Nie ma nic do dodania.
-status.added	Dodano: {n}
-status.added_skipped	Dodano: {n}, pominięto: {skipped} (to nie audio)
-status.already_in_playlist	{n} już na playliście (nie dodano ponownie)
+status.added.one	Dodano: {count}
+status.added.few	Dodano: {count}
+status.added.many	Dodano: {count}
+status.added.other	Dodano: {count}
+status.skipped.one	pominięto: {count} (to nie audio)
+status.skipped.few	pominięto: {count} (to nie audio)
+status.skipped.many	pominięto: {count} (to nie audio)
+status.skipped.other	pominięto: {count} (to nie audio)
+status.already_in_playlist.one	{count} już na playliście (nie dodano ponownie)
+status.already_in_playlist.few	{count} już na playliście (nie dodano ponownie)
+status.already_in_playlist.many	{count} już na playliście (nie dodano ponownie)
+status.already_in_playlist.other	{count} już na playliście (nie dodano ponownie)
 status.playlist_full	playlista mieści najwyżej {max} utworów – resztę pominięto
 status.undone.one	Cofnięto: playlista ma znowu {count} utwór.
 status.undone.few	Cofnięto: playlista ma znowu {count} utwory.
@@ -103,7 +112,7 @@ details.playing	Teraz gra
 banner.no_sound	⚠ Brak dźwięku – {why}
 banner.retry	Spróbuj ponownie
 status.no_sound	Brak dźwięku – {why}
-bluetooth.hold.no_server	Cichy strumień nie jest utrzymywany: nie można zapytać serwera dźwięku, który to wyjście tego urządzenia ({why}), a odtwarzacz nie zgaduje.
+bluetooth.hold.no_server	Cichy strumień nie jest utrzymywany: nie można zapytać serwera dźwięku, które wyjście należy do tego urządzenia ({why}), a odtwarzacz nie zgaduje.
 bluetooth.hold.other_default	Odtwarzacz gra na wyjściu domyślnym, a to inne urządzenie ({sink}): żaden cichy strumień nie powstrzymuje tego urządzenia przed uśpieniem. Ustaw je jako wyjście domyślne albo użyj „Użyj jako wyjścia audio”.
 bluetooth.hold.none_name	brak
 bluetooth.hold.other_output	Odtwarzacz gra na innym wyjściu (albo wyjścia tego urządzenia jeszcze nie ma): żaden cichy strumień nie powstrzymuje urządzenia przed uśpieniem. Robi to „Użyj jako wyjścia audio”.
@@ -317,6 +326,7 @@ options.frame_rate	Limit liczby klatek
 options.hide_cursor	Ukryj wskaźnik myszy w trybie pełnoekranowym
 options.language	Język
 options.language_auto	System
+options.language_forced	Teraz decyduje {by}; ten wybór działa dopiero bez tego.
 options.graphics	Grafika
 graphics.auto_hint	Na urządzeniu z baterią karta zintegrowana, na urządzeniu bez baterii – dedykowana; adapter programowy tylko tam, gdzie nie ma GPU
 graphics.saving_hint	Karta zintegrowana, jeśli jest, także na komputerze stacjonarnym
@@ -451,7 +461,7 @@ dialog.url.name	Adres URL strumienia
 dialog.url.add	Dodaj i odtwórz
 status.saved	Zapisano {path}
 status.save_failed	Nie można zapisać playlisty: {why}
-format.bit	{bits} bity
+format.bit	{bits} bit
 format.channels.one	{count} kanał
 format.channels.few	{count} kanały
 format.channels.many	{count} kanałów
@@ -558,7 +568,13 @@ mixer.what.default	ustawić {name} jako domyślne
 mixer.what.move_stream	przenieść strumień na {device}
 mixer.what.port	przełączyć {device} na {port}
 mixer.what.profile	przełączyć {card} na {profile}
-mixer.what.read	odczytać: {key}
+mixer.what.read_sinks	odczytać wyjścia
+mixer.what.read_sources	odczytać wejścia
+mixer.what.read_playback	odczytać strumienie odtwarzania
+mixer.what.read_recording	odczytać strumienie nagrywania
+mixer.what.read_cards	odczytać karty dźwiękowe
+mixer.what.read_default_sink	odczytać domyślne wyjście
+mixer.what.read_default_source	odczytać domyślne wejście
 display.err.view_closed	widok został zamknięty
 display.err.no_output	dla {profile} nie pojawiło się wyjście
 display.err.no_sure_output	brak wyjścia dźwięku, które na pewno należy do {connector} (wybierz je na karcie Mikser)
@@ -856,8 +872,58 @@ picture.showing_on	Pokazywane na ekranie {label}
 picture.showing_on_hint	Pokazywane na ekranie {label}\nD lub Escape tam przywraca obraz
 picture.detached_said	Obraz jest w osobnym oknie – kliknij, aby go przywrócić
 picture.detached_hint	Obraz jest w osobnym oknie\nKliknięcie tutaj lub Escape tam przywraca go
-save.failed	Nie można zapisać: {what} – {why}
+save.failed_state	Nie można zapisać stanu odtwarzacza: {why}
+save.failed_equalizer	Nie można zapisać korektora: {why}
+save.failed_output	Nie można zapisać wyjścia: {why}
+save.failed_settings	Nie można zapisać ustawień: {why}
 bluetooth.kind.audio_device	Urządzenie audio
 # pactl
 mixer.err.pactl_missing	pactl nie jest zainstalowany
 mixer.err.pactl_slow	pactl {args} trwał dłużej niż {secs} s
+update.err.not_json	odpowiedź GitHuba to nie JSON
+update.err.no_tag	wydanie nie ma taga
+update.err.bad_tag	tag {tag} wydania to nie numer wersji
+update.err.draft	najnowsze wydanie to szkic lub wersja wstępna
+update.err.not_https	to nie jest adres https
+update.err.user_name	adres z nazwą użytkownika
+update.err.port	adres z numerem portu
+update.err.not_github	{host} to nie GitHub
+update.err.redirect	{host}: przekierowanie bez adresu https
+update.err.refused	{host}: odmowa ({status}): być może za dużo zapytań; spróbuj ponownie za godzinę
+update.err.not_found	{host}: nie znaleziono (404)
+update.err.answered	{host} odpowiada kodem {status}
+update.err.larger	{host}: plik jest większy niż {max} bajtów
+update.err.cancelled	anulowano
+update.err.redirects	więcej przekierowań niż {max}
+update.err.no_network	ta kompilacja nie ma dostępu do sieci
+update.err.sig_size	{file} ma rozmiar {bytes} B i nie jest podpisem Ed25519
+update.err.no_key	{file} nie ma podpisu użytecznym kluczem wydań: żaden nie jest wpisany (klucz z samych zer, małego rzędu lub niekanoniczny się nie liczy)
+update.err.wrong_key	{file} nie ma podpisu kluczem wydań axross-amp
+update.err.sums_long	{file} ma za dużo wierszy
+update.err.sums_no_name	{file}: wiersz bez nazwy
+update.err.sums_no_sum	{file}: wiersz bez SHA-256
+update.err.sums_plain	{file}: nazwa pliku z niedozwolonymi znakami
+update.err.sums_twice	{file} wymienia plik dwa razy
+update.err.not_newer	{version} nie jest nowsza niż ten program ({current})
+update.err.no_file_for	w wydaniu nie ma pliku dla tego programu
+update.err.lacks	w wydaniu brakuje {name}
+update.err.unsigned	wydanie nie jest podpisane (brak {file})
+update.err.not_text	{file} to nie tekst
+update.err.no_entry	{file} nie ma wpisu dla {name}
+update.err.digest	suma {name} podana przez GitHuba nie jest tą podpisaną
+update.err.size	{name} ma rozmiar {bytes} B; pobierane jest najwyżej {max} B
+update.err.short	{name}: dotarło {got} z {size} bajtów
+update.err.sha	{name}: suma SHA-256 nie jest tą podpisaną
+update.err.cannot_run	nie da się go tu uruchomić ({error})
+update.err.no_answer	nie odpowiedział w ciągu {secs} s
+update.err.no_start	nie uruchamia się tutaj ({status})
+update.err.no_start_said	nie uruchamia się tutaj ({status}: {said})
+update.err.unwritable_new	folderu programu nie można zapisać; nowy program leży w {path}
+update.err.changed_download	pobrany plik zmienił się od sprawdzenia
+update.err.changed_target	{path} zmienił się od uruchomienia tego odtwarzacza (zaktualizował go inny): to już nowy program
+update.err.not_installed	axross-amp {version} nie został zainstalowany: {why}; zostaje ten
+update.err.folder_in_way	{path} to folder: przenieś go, aby zaktualizować
+update.err.changed_new	nowy program zmienił się od sprawdzenia; nie uruchomiono go
+update.err.ended	nowy program zakończył się przy starcie ({status})
+update.err.missing	nie ma {path}
+update.err.busy	inny axross-amp właśnie instaluje aktualizację

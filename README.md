@@ -56,7 +56,7 @@ axross-amp ~/Music/album/                 # add a folder and play it
 axross-amp https://example.org/radio.mp3  # an internet radio stream
 axross-amp --foreground song.flac         # stay in the terminal (-F); else it goes to the background
 axross-amp --adapters                     # list the graphics adapters, for a bug report
-axross-amp --lang pl                      # the language of the texts (de, en, pl, es)
+axross-amp --lang=pl                      # the language of the texts (de, en, pl, es)
 ```
 
 Keys: Space plays and pauses, V changes the face, D shows the pictures on
@@ -74,7 +74,7 @@ updates…*, signed and self-tested: [Updates](docs/README-extended.md#updates).
 
 ## More
 
-- **Languages**: German, English, Polish and Spanish - the system's language, `--lang xx`, *Options › Language*; this README in [Deutsch](README_de.md), [Polski](README_pl.md), [Español](README_es.md)
+- **Languages**: German, English, Polish and Spanish - the system's language, or `--lang=xx`, `AXROSS_LANG`, *Options › Language*; this README in [Deutsch](README_de.md), [Polski](README_pl.md), [Español](README_es.md)
 - **[Extended README](docs/README-extended.md)** - the overview of every area, with a page each for install, keys, sound, the window, graphics, Bluetooth, updates, building
 - [Faces](docs/FACES.md) · [Designs](docs/DESIGNS.md) · [Themes](docs/THEMES.md) · [Show on display](docs/DISPLAY.md) · [Known limitations](docs/LIMITATIONS.md) · [Changelog](CHANGELOG.md)
 - Build from source: `cargo build --release` ([Build](docs/README-extended.md#build))

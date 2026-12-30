@@ -233,19 +233,23 @@ fn invisible(c: char) -> bool {
 /// is not plain or whose URL is not the release's own download URL is left
 /// out; a draft, a pre-release or a tag that is no `vX.Y.Z` is refused.
 pub fn parse_release(body: &[u8]) -> Result<Release, String> {
-    let data: Value =
-        serde_json::from_slice(body).map_err(|_| "GitHub's answer is not JSON".to_string())?;
+    let data: Value = serde_json::from_slice(body).map_err(|_| t!("update.err.not_json"))?;
     let tag = data
         .get("tag_name")
         .and_then(Value::as_str)
-        .ok_or("the release has no tag")?;
+        .ok_or_else(|| t!("update.err.no_tag"))?;
     let version = Version::parse(tag)
         .filter(|v| tag == format!("v{v}"))
-        .ok_or_else(|| format!("the release's tag {:?} is no version", clean_text(tag, 40)))?;
+        .ok_or_else(|| {
+            t!(
+                "update.err.bad_tag",
+                tag = format!("{:?}", clean_text(tag, 40))
+            )
+        })?;
     if data.get("draft").and_then(Value::as_bool) == Some(true)
         || data.get("prerelease").and_then(Value::as_bool) == Some(true)
     {
-        return Err("the latest release is a draft or a pre-release".into());
+        return Err(t!("update.err.draft"));
     }
     let mut assets = Vec::new();
     for raw in data
@@ -523,21 +527,21 @@ pub trait Fetch: Send + Sync {
 pub fn allowed_url(url: &str) -> Result<&str, String> {
     let rest = url
         .strip_prefix("https://")
-        .ok_or_else(|| "not an https address".to_string())?;
+        .ok_or_else(|| t!("update.err.not_https"))?;
     let authority = rest.split(['/', '?', '#']).next().unwrap_or("");
     if authority.contains('@') {
-        return Err("an address with a user name".into());
+        return Err(t!("update.err.user_name"));
     }
     let host = match authority.rsplit_once(':') {
         Some((host, "443")) => host,
-        Some(_) => return Err("an address with a port".into()),
+        Some(_) => return Err(t!("update.err.port")),
         None => authority,
     };
     ALLOWED_HOSTS
         .iter()
         .find(|h| h.eq_ignore_ascii_case(host))
         .copied()
-        .ok_or_else(|| format!("{} is not GitHub", clean_text(host, 80)))
+        .ok_or_else(|| t!("update.err.not_github", host = clean_text(host, 80)))
 }
 
 /// Fetch *url* into *sink*: at most *max* bytes, redirects followed here
@@ -557,29 +561,36 @@ pub fn fetch_into(
             url = reply
                 .location
                 .filter(|l| l.starts_with("https://"))
-                .ok_or_else(|| format!("{host} redirected without an https address"))?;
+                .ok_or_else(|| t!("update.err.redirect", host = host.as_str()))?;
             continue;
         }
         match reply.status {
             200 => {}
             403 | 429 => {
-                return Err(format!(
-                    "{host} refused ({}): perhaps too many checks; try again in an hour",
-                    reply.status
+                return Err(t!(
+                    "update.err.refused",
+                    host = host.as_str(),
+                    status = reply.status
                 ));
             }
-            404 => return Err(format!("{host}: not found (404)")),
-            status => return Err(format!("{host} answered {status}")),
+            404 => return Err(t!("update.err.not_found", host = host.as_str())),
+            status => {
+                return Err(t!(
+                    "update.err.answered",
+                    host = host.as_str(),
+                    status = status
+                ));
+            }
         }
         if reply.length.is_some_and(|n| n > max) {
-            return Err(format!("{host}: the file is larger than {max} bytes"));
+            return Err(t!("update.err.larger", host = host.as_str(), max = max));
         }
         let mut body = reply.body;
         let mut buf = vec![0u8; CHUNK];
         let mut total = 0u64;
         loop {
             if cancel.load(Ordering::Relaxed) {
-                return Err("cancelled".into());
+                return Err(t!("update.err.cancelled"));
             }
             let n = body.read(&mut buf).map_err(|e| format!("{host}: {e}"))?;
             if n == 0 {
@@ -587,12 +598,12 @@ pub fn fetch_into(
             }
             total += n as u64;
             if total > max {
-                return Err(format!("{host}: the file is larger than {max} bytes"));
+                return Err(t!("update.err.larger", host = host.as_str(), max = max));
             }
             sink(&buf[..n])?;
         }
     }
-    Err(format!("more than {MAX_REDIRECTS} redirects"))
+    Err(t!("update.err.redirects", max = MAX_REDIRECTS))
 }
 
 pub fn fetch_bytes(fetch: &dyn Fetch, url: &str, max: u64) -> Result<Vec<u8>, String> {
@@ -674,7 +685,7 @@ pub struct Web;
 #[cfg(target_os = "android")]
 impl Fetch for Web {
     fn get(&self, _url: &str) -> Result<Reply, String> {
-        Err("no network in this build".into())
+        Err(t!("update.err.no_network"))
     }
 }
 
@@ -734,17 +745,15 @@ pub fn weak_key(key: &[u8; 32]) -> bool {
 /// never by a weak one ([`weak_key`]), which is skipped.
 pub fn verify_signature(data: &[u8], signature: &[u8], keys: &[[u8; 32]]) -> Result<(), String> {
     if signature.len() as u64 != SIG_BYTES {
-        return Err(format!(
-            "{SIG_NAME} is {} bytes, not an Ed25519 signature",
-            signature.len()
+        return Err(t!(
+            "update.err.sig_size",
+            file = SIG_NAME,
+            bytes = signature.len()
         ));
     }
     let usable: Vec<&[u8; 32]> = keys.iter().filter(|k| !weak_key(k)).collect();
     if usable.is_empty() {
-        return Err(format!(
-            "{SUMS_NAME} is not signed with a usable release key: none is pinned \
-             (an all-zero, small-order or non-canonical key is none)"
-        ));
+        return Err(t!("update.err.no_key", file = SUMS_NAME));
     }
     let ok = usable.iter().any(|key| {
         ring::signature::UnparsedPublicKey::new(&ring::signature::ED25519, key)
@@ -754,9 +763,7 @@ pub fn verify_signature(data: &[u8], signature: &[u8], keys: &[[u8; 32]]) -> Res
     if ok {
         Ok(())
     } else {
-        Err(format!(
-            "{SUMS_NAME} is not signed with axross-amp's release key"
-        ))
+        Err(t!("update.err.wrong_key", file = SUMS_NAME))
     }
 }
 
@@ -765,25 +772,24 @@ pub fn parse_sums(text: &str) -> Result<HashMap<String, [u8; 32]>, String> {
     let mut sums = HashMap::new();
     for line in text.lines().take(MAX_SUMS_LINES + 1) {
         if sums.len() >= MAX_SUMS_LINES {
-            return Err(format!("{SUMS_NAME} has too many lines"));
+            return Err(t!("update.err.sums_long", file = SUMS_NAME));
         }
         if line.trim().is_empty() {
             continue;
         }
         let (digest, name) = line
             .split_once(' ')
-            .ok_or_else(|| format!("{SUMS_NAME}: a line without a name"))?;
+            .ok_or_else(|| t!("update.err.sums_no_name", file = SUMS_NAME))?;
         let name = name
             .strip_prefix(' ')
             .or_else(|| name.strip_prefix('*'))
             .unwrap_or(name);
-        let digest =
-            hex32(digest).ok_or_else(|| format!("{SUMS_NAME}: a line without a SHA-256"))?;
+        let digest = hex32(digest).ok_or_else(|| t!("update.err.sums_no_sum", file = SUMS_NAME))?;
         if !plain_name(name) {
-            return Err(format!("{SUMS_NAME}: a file name that is not plain"));
+            return Err(t!("update.err.sums_plain", file = SUMS_NAME));
         }
         if sums.insert(name.to_string(), digest).is_some() {
-            return Err(format!("{SUMS_NAME} names a file twice"));
+            return Err(t!("update.err.sums_twice", file = SUMS_NAME));
         }
     }
     Ok(sums)
@@ -871,37 +877,45 @@ pub fn download(
     cancel: &AtomicBool,
 ) -> Result<Downloaded, String> {
     if release.version <= current {
-        return Err(format!(
-            "{} is not newer than this program ({current})",
-            release.version
+        return Err(t!(
+            "update.err.not_newer",
+            version = release.version.to_string(),
+            current = current.to_string()
         ));
     }
     if let Some(why) = install.why_not() {
         return Err(why);
     }
-    let name = asset_name(install, release.version).ok_or("no release file for this program")?;
+    let name = asset_name(install, release.version).ok_or_else(|| t!("update.err.no_file_for"))?;
     let asset = release
         .asset(&name)
-        .ok_or_else(|| format!("the release has no {name}"))?;
+        .ok_or_else(|| t!("update.err.lacks", name = name.as_str()))?;
     let (sums_asset, sig_asset) = match (release.asset(SUMS_NAME), release.asset(SIG_NAME)) {
         (Some(s), Some(g)) => (s, g),
-        _ => return Err(format!("the release is not signed (no {SIG_NAME})")),
+        _ => return Err(t!("update.err.unsigned", file = SIG_NAME)),
     };
     let signature = fetch_bytes(fetch, &sig_asset.url, SIG_BYTES)?;
     let sums = fetch_bytes(fetch, &sums_asset.url, MAX_SUMS_BYTES)?;
     verify_signature(&sums, &signature, keys)?;
-    let sums =
-        parse_sums(std::str::from_utf8(&sums).map_err(|_| format!("{SUMS_NAME} is not text"))?)?;
-    let expected = *sums
-        .get(&name)
-        .ok_or_else(|| format!("{SUMS_NAME} has no entry for {name}"))?;
+    let sums = parse_sums(
+        std::str::from_utf8(&sums).map_err(|_| t!("update.err.not_text", file = SUMS_NAME))?,
+    )?;
+    let expected = *sums.get(&name).ok_or_else(|| {
+        t!(
+            "update.err.no_entry",
+            file = SUMS_NAME,
+            name = name.as_str()
+        )
+    })?;
     if asset.digest.is_some_and(|d| d != expected) {
-        return Err(format!("GitHub's digest of {name} is not the signed one"));
+        return Err(t!("update.err.digest", name = name.as_str()));
     }
     if asset.size == 0 || asset.size > MAX_ASSET_BYTES {
-        return Err(format!(
-            "{name} is {} bytes; at most {MAX_ASSET_BYTES} are fetched",
-            asset.size
+        return Err(t!(
+            "update.err.size",
+            name = name.as_str(),
+            bytes = asset.size,
+            max = MAX_ASSET_BYTES
         ));
     }
     // (the cache folder and the one it is in the user's own, no link in
@@ -961,12 +975,17 @@ pub fn download(
             cancel,
         )?;
         if got != asset.size {
-            return Err(format!("{name}: {got} of {} bytes came", asset.size));
+            return Err(t!(
+                "update.err.short",
+                name = name.as_str(),
+                got = got,
+                size = asset.size
+            ));
         }
         let mut digest = [0u8; 32];
         digest.copy_from_slice(context.finish().as_ref());
         if digest != expected {
-            return Err(format!("{name}: the SHA-256 is not the signed one"));
+            return Err(t!("update.err.sha", name = name.as_str()));
         }
         file.sync_all().map_err(|e| e.to_string())?;
         Ok(digest)
@@ -1065,7 +1084,7 @@ pub fn self_test(path: &Path, version: Version) -> Result<(), String> {
     }
     let mut child = command
         .spawn()
-        .map_err(|e| format!("it cannot be run here ({e})"))?;
+        .map_err(|e| t!("update.err.cannot_run", error = e.to_string()))?;
     // (its output read as it comes, on threads of their own, the first
     // 64 KB kept: unread, a program saying more than a pipe holds blocked
     // and was judged dead; read after it ended, a child of it holding the
@@ -1123,7 +1142,7 @@ pub fn self_test(path: &Path, version: Version) -> Result<(), String> {
             }
             Ok(None) => {
                 kill_group(&mut child);
-                return Err(format!("it did not answer within {SELF_TEST_SECS} s"));
+                return Err(t!("update.err.no_answer", secs = SELF_TEST_SECS));
             }
             Err(e) => {
                 kill_group(&mut child);
@@ -1164,9 +1183,13 @@ pub fn self_test(path: &Path, version: Version) -> Result<(), String> {
         .take(200)
         .collect::<String>();
     Err(if said.is_empty() {
-        format!("it does not start here ({status})")
+        t!("update.err.no_start", status = status.to_string())
     } else {
-        format!("it does not start here ({status}: {said})")
+        t!(
+            "update.err.no_start_said",
+            status = status.to_string(),
+            said = said
+        )
     })
 }
 
@@ -1181,33 +1204,33 @@ pub fn install(
     test: impl Fn(&Path, Version) -> Result<(), String>,
 ) -> Result<Installed, String> {
     if !downloaded.in_place {
-        return Err(format!(
-            "the program's folder cannot be written; the new program is in {}",
-            downloaded.path.display()
+        return Err(t!(
+            "update.err.unwritable_new",
+            path = downloaded.path.display().to_string()
         ));
     }
     if sha256_of(&downloaded.path).map_err(|e| e.to_string())? != downloaded.sha256 {
         let _ = fs::remove_file(&downloaded.path);
-        return Err("the downloaded file changed since it was checked".into());
+        return Err(t!("update.err.changed_download"));
     }
     let target = &downloaded.target;
     // (one player at a time puts a program in place)
     let _lock = Lock::take(target)?;
     if downloaded.seen.is_some() && seen(target) != downloaded.seen {
         let _ = fs::remove_file(&downloaded.path);
-        return Err(format!(
-            "{} changed since this player started (another one updated it): \
-             it is the new program already",
-            target.display()
+        return Err(t!(
+            "update.err.changed_target",
+            path = target.display().to_string()
         ));
     }
     if let Err(why) = test(&downloaded.path, downloaded.version) {
         let _ = fs::remove_file(&downloaded.path);
         // (never put in place by itself again: review 16, M4)
         refuse(target, downloaded.version);
-        return Err(format!(
-            "axross-amp {} was not installed: {why}; this one is kept",
-            downloaded.version
+        return Err(t!(
+            "update.err.not_installed",
+            version = downloaded.version.to_string(),
+            why = why
         ));
     }
     let previous = previous_of(target);
@@ -1221,9 +1244,9 @@ pub fn install(
     match fs::symlink_metadata(&previous) {
         Ok(m) if m.is_dir() => {
             let _ = fs::remove_file(&downloaded.path);
-            return Err(format!(
-                "{} is a folder: move it away to update",
-                previous.display()
+            return Err(t!(
+                "update.err.folder_in_way",
+                path = previous.display().to_string()
             ));
         }
         Ok(_) => {
@@ -1322,7 +1345,7 @@ pub const RESTART_ARGS: [&str; 1] = ["--after-update"];
 /// caller closes this one after Ok.
 pub fn restart(path: &Path, sha256: &[u8; 32], wait: std::time::Duration) -> Result<(), String> {
     if sha256_of(path).map_err(|e| e.to_string())? != *sha256 {
-        return Err("the new program changed since it was checked; not started".into());
+        return Err(t!("update.err.changed_new"));
     }
     let mut command = std::process::Command::new(path);
     // (the new program decides on the dedicated GPU by itself, and its
@@ -1348,7 +1371,7 @@ pub fn restart(path: &Path, sha256: &[u8; 32], wait: std::time::Duration) -> Res
     loop {
         match child.try_wait() {
             Ok(Some(status)) => {
-                return Err(format!("the new program ended at its start ({status})"));
+                return Err(t!("update.err.ended", status = status.to_string()));
             }
             Ok(None) if std::time::Instant::now() < end => {
                 std::thread::sleep(std::time::Duration::from_millis(50));
@@ -1364,7 +1387,10 @@ pub fn roll_back(installed: &Installed) -> Result<(), String> {
     // (never put in place by itself again: review 16, M4)
     refuse(&installed.path, installed.version);
     if !fs::symlink_metadata(&installed.previous).is_ok_and(|m| m.file_type().is_file()) {
-        return Err(format!("{} is not there", installed.previous.display()));
+        return Err(t!(
+            "update.err.missing",
+            path = installed.previous.display().to_string()
+        ));
     }
     crate::fspath::rename_over(&installed.previous, &installed.path)
         .map_err(|e| format!("{}: {e}", installed.path.display()))
@@ -1423,14 +1449,14 @@ impl Lock {
                         .and_then(|t| t.elapsed().ok())
                         .is_some_and(|age| age > Duration::from_secs(600));
                     if !stale {
-                        return Err("another axross-amp is putting an update in place".into());
+                        return Err(t!("update.err.busy"));
                     }
                     let _ = fs::remove_file(&path);
                 }
                 Err(e) => return Err(format!("{}: {e}", path.display())),
             }
         }
-        Err("another axross-amp is putting an update in place".into())
+        Err(t!("update.err.busy"))
     }
 }
 

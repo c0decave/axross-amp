@@ -24,7 +24,8 @@ i Bluetooth. Linux, macOS i Windows.
 </table>
 
 Program mówi po polsku, angielsku, niemiecku i hiszpańsku: wybiera język systemu (a jeśli to żaden z tych
-czterech – niemiecki); zmieniają to `--lang de|en|pl|es`, zmienna `AXROSS_LANG` i *Opcje › Język*.
+czterech – niemiecki). Możesz to zmienić przez `--lang=xx`, zmienną `AXROSS_LANG` lub *Opcje › Język*
+(w tej kolejności obowiązuje pierwsze).
 
 <table>
   <tr>
@@ -66,7 +67,7 @@ axross-amp ~/Music/album/                 # dodaje folder i go odtwarza
 axross-amp https://example.org/radio.mp3  # strumień radia internetowego
 axross-amp --foreground song.flac         # zostaje w terminalu (-F); inaczej przechodzi w tło
 axross-amp --adapters                     # lista kart graficznych, do zgłoszenia błędu
-axross-amp --lang pl                      # język tekstów (de, en, pl, es)
+axross-amp --lang=pl                      # język tekstów (de, en, pl, es)
 ```
 
 Klawisze: Space odtwarza i wstrzymuje, V zmienia wizualizację, D pokazuje obrazy na innym ekranie,

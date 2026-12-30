@@ -61,8 +61,8 @@ axross-amp --lang pl                # polski (de, en, pl, es)
 - **Główne klawisze**: Space odtwarzanie / pauza, ← / → przewijanie, V następna wizualizacja, D pokaż na ekranie,
   F11 pełny ekran, Ctrl+F filtr.
 - **Zamykanie**: ⚙ → Zakończ lub Ctrl+Q (⌘Q) na każdej karcie; pyta wcześniej, gdy trwa pobieranie aktualizacji.
-- **Język**: niemiecki, angielski, polski i hiszpański. Rozstrzyga `--lang`, potem *Opcje › Język*, potem zmienna
-  `AXROSS_LANG`, potem język systemu; jeśli to żaden z czterech, obowiązuje niemiecki. Dzienniki pozostają po angielsku.
+- **Język**: niemiecki, angielski, polski i hiszpański. Obowiązuje pierwsze z kolei: `--lang=xx`, zmienna
+  `AXROSS_LANG`, *Opcje › Język*, język systemu, niemiecki. Dzienniki pozostają po angielsku.
 
 Każda opcja i klawisz, ścieżka dziennika, zamykanie w macOS: [Klawisze i wiersz poleceń](KEYS.md).
 

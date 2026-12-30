@@ -267,7 +267,14 @@ fn no_text_of_the_window_is_written_in_the_code() {
 
 const WINDOW: egui::Vec2 = egui::vec2(620.0, 860.0);
 
+/// The smallest window (main.rs: `with_min_inner_size`).
+const SMALLEST: egui::Vec2 = egui::vec2(420.0, 420.0);
+
 fn window(dir: &Path, args: Vec<String>, lang: Lang) -> Harness<'static, App> {
+    window_of(dir, args, lang, WINDOW)
+}
+
+fn window_of(dir: &Path, args: Vec<String>, lang: Lang, size: egui::Vec2) -> Harness<'static, App> {
     let setup = Setup {
         config_dir: dir.join("config"),
         desktop: false,
@@ -277,7 +284,7 @@ fn window(dir: &Path, args: Vec<String>, lang: Lang) -> Harness<'static, App> {
         language: Some(lang),
     };
     let mut h = Harness::builder()
-        .with_size(WINDOW)
+        .with_size(size)
         .with_step_dt(0.05)
         .build_eframe(move |cc| App::with_setup(cc, args.clone(), setup.clone()));
     settle(&mut h, 3);
@@ -287,12 +294,16 @@ fn window(dir: &Path, args: Vec<String>, lang: Lang) -> Harness<'static, App> {
 /// Every widget that reaches past the right edge of the window (the
 /// accessibility tree has every widget, clipped or not).
 fn overflow(h: &Harness<'_, App>) -> Vec<String> {
+    past(h, WINDOW.x)
+}
+
+fn past(h: &Harness<'_, App>, width: f32) -> Vec<String> {
     let mut out = vec![];
     for n in h.root().children_recursive() {
         let Some(r) = n.accesskit_node().bounding_box() else {
             continue;
         };
-        if r.x1 > WINDOW.x as f64 + 0.5 || r.x0 < -0.5 {
+        if r.x1 > width as f64 + 0.5 || r.x0 < -0.5 {
             out.push(format!(
                 "{:?} {:?} reaches ({:.0}..{:.0}, {:.0})",
                 n.accesskit_node().role(),
@@ -420,6 +431,67 @@ fn the_window_fits_at_its_default_size_in_every_language() {
 }
 
 #[test]
+fn the_menus_and_the_file_dialog_fit_the_smallest_window_in_every_language() {
+    let _guard = LANGUAGE.lock().unwrap_or_else(|e| e.into_inner());
+    let home = Scratch::new("i18n-small");
+    let mut bad = Vec::new();
+    for lang in Lang::ALL {
+        let code = lang.code();
+        let shot = |h: &mut Harness<'_, App>, name: &str| {
+            if let Some(dir) = shots() {
+                let image = h.render().unwrap();
+                image
+                    .save(dir.join(format!("small-{name}-{code}.png")))
+                    .unwrap();
+            }
+        };
+        let mut h = window_of(&home.join(code), vec![], lang, SMALLEST);
+        h.get_by_label("⚙").click();
+        settle(&mut h, 4);
+        for o in past(&h, SMALLEST.x) {
+            bad.push(format!("{code}, gear menu: {o}"));
+        }
+        shot(&mut h, "gear");
+        h.get_by_label(&tr("menu.gear.options", &[])).click();
+        settle(&mut h, 8);
+        for o in past(&h, SMALLEST.x) {
+            bad.push(format!("{code}, options: {o}"));
+        }
+        shot(&mut h, "options");
+        h.key_press(egui::Key::Escape);
+        settle(&mut h, 3);
+        h.key_press(egui::Key::Escape);
+        settle(&mut h, 3);
+        drop(h);
+        let mut h = window_of(&home.join(code), vec![], lang, SMALLEST);
+        h.get_by_label(&t!("button.files")).click();
+        settle(&mut h, 8);
+        // (its window's resize handles lie on the edge, unseen)
+        for o in past(&h, SMALLEST.x) {
+            if !o.starts_with("Splitter") {
+                bad.push(format!("{code}, file dialog: {o}"));
+            }
+        }
+        // the Cancel button whole, inside the dialog's frame
+        let words = t!("filedialog.cancel_button");
+        let cancel = h.get_by_label_contains(&words);
+        let left = cancel.accesskit_node().bounding_box().unwrap().x0;
+        if left < 6.0 {
+            bad.push(format!("{code}, file dialog: Cancel starts at {left}"));
+        }
+        // (and the places, beside which it was cut, are not there)
+        if h.query_by_label(&t!("filedialog.heading_places")).is_some() {
+            bad.push(format!(
+                "{code}, file dialog: the places beside the buttons"
+            ));
+        }
+        shot(&mut h, "files");
+    }
+    axross_amp::i18n::load(CATALOGS, Lang::En);
+    assert!(bad.is_empty(), "drawn beyond the window: {bad:#?}");
+}
+
+#[test]
 fn polish_counts_use_the_four_forms() {
     let _guard = LANGUAGE.lock().unwrap_or_else(|e| e.into_inner());
     axross_amp::i18n::load(CATALOGS, Lang::Pl);
@@ -497,8 +569,54 @@ fn the_options_menu_switches_the_window_live() {
             break;
         }
     }
-    axross_amp::i18n::load(CATALOGS, Lang::En);
     assert!(saved, "the language is not in the settings");
+    // (`--lang` decides the run: the menu says so, and a choice there
+    // waits for a run without it)
+    axross_amp::start_language(Some(Lang::En), "auto");
+    let by = t!("options.language_forced", by = "--lang");
+    settle(&mut h, 3);
+    h.get_by_label("⚙").click();
+    settle(&mut h, 3);
+    h.get_by_label("Options").click();
+    settle(&mut h, 3);
+    assert!(h.query_by_label(&by).is_some(), "the menu does not say it");
+    h.get_by_label(Lang::Es.native_name()).click();
+    settle(&mut h, 4);
+    let lang = axross_amp::i18n::lang();
+    axross_amp::start_language(None, "auto");
+    axross_amp::i18n::load(CATALOGS, Lang::En);
+    assert_eq!(lang, Lang::En);
+}
+
+#[test]
+fn the_variable_comes_before_the_saved_setting() {
+    let home = Scratch::new("i18n-order");
+    let config = home.join(".config/axross");
+    std::fs::create_dir_all(&config).unwrap();
+    std::fs::write(config.join("axross-amp.json"), r#"{"language":"de"}"#).unwrap();
+    let dir = home.join("").to_string_lossy().into_owned();
+    let says = |args: &[&str], env: &[(&str, &str)], word: &str| {
+        let mut env = env.to_vec();
+        env.push(("HOME", &dir));
+        env.push(("USERPROFILE", &dir));
+        let out = run(args, &env);
+        let text = String::from_utf8_lossy(&out.stdout).into_owned();
+        assert!(text.contains(word), "{args:?} {env:?}: {text}");
+    };
+    // (Windows finds the home folder without these variables)
+    if cfg!(not(windows)) {
+        says(
+            &["--help"],
+            &[("LANG", "es_ES")],
+            "Spielt lokale Audiodateien",
+        );
+    }
+    says(&["--help"], &[("AXROSS_LANG", "en")], "Play local audio");
+    says(
+        &["--help", "--lang=pl"],
+        &[("AXROSS_LANG", "en")],
+        "Odtwarza",
+    );
 }
 
 // ------------------------------------------------------- the command line
@@ -561,4 +679,23 @@ fn a_language_that_is_none_of_the_four_is_refused() {
     assert_eq!(out.status.code(), Some(2));
     let said = String::from_utf8_lossy(&out.stderr).into_owned();
     assert!(said.contains("fr"), "{said}");
+}
+
+#[test]
+fn one_file_added_twice_is_counted_in_the_singular() {
+    let _guard = LANGUAGE.lock().unwrap_or_else(|e| e.into_inner());
+    let home = Scratch::new("i18n-count");
+    std::fs::create_dir_all(home.join("music")).unwrap();
+    let mut files = player::tracks(&home.join("music"), &["a.wav"], 1.0);
+    files.push(files[0].clone());
+    let mut h = window(&home, files, Lang::Es);
+    for _ in 0..100 {
+        settle(&mut h, 2);
+        if !h.state().status().is_empty() {
+            break;
+        }
+    }
+    let status = h.state().status().to_owned();
+    axross_amp::i18n::load(CATALOGS, Lang::En);
+    assert!(status.starts_with("1 añadida; 1 ya está "), "{status}");
 }

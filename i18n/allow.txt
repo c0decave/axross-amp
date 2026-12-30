@@ -89,3 +89,4 @@ identical-key transport.play_word
 identical-key transport.stop_word
 identical-key update.window
 identical-key viz.true_peak
+identical-key format.bit

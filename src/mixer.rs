@@ -850,6 +850,19 @@ pub fn parse_version(text: &str) -> Option<(u32, u32)> {
     ))
 }
 
+/// "read the …": what a failed refresh was doing, by its pactl list.
+fn read_what(list: &str) -> String {
+    match list {
+        "sinks" => t!("mixer.what.read_sinks"),
+        "sources" => t!("mixer.what.read_sources"),
+        "sink-inputs" => t!("mixer.what.read_playback"),
+        "source-outputs" => t!("mixer.what.read_recording"),
+        "cards" => t!("mixer.what.read_cards"),
+        "default-sink" => t!("mixer.what.read_default_sink"),
+        _ => t!("mixer.what.read_default_source"),
+    }
+}
+
 /// One refresh: every list and the defaults.
 /// The lists as they are now (one round of pactl calls).
 pub fn refresh() -> Result<Snapshot, String> {
@@ -870,7 +883,7 @@ pub fn refresh() -> Result<Snapshot, String> {
             if is_connection_failure(&err) {
                 return Err(t!("mixer.err.no_server"));
             }
-            return Err(error_sentence(&t!("mixer.what.read", key = key), &err));
+            return Err(error_sentence(&read_what(key), &err));
         }
         outputs.insert(key, out);
     }

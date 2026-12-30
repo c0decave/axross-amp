@@ -62,9 +62,8 @@ axross-amp --lang pl                # Polnisch (de, en, pl, es)
 - **Haupttasten**: Space Wiedergabe / Pause, ← / → spulen, V nächste Visualisierung, D auf einer Anzeige zeigen,
   F11 Vollbild, Ctrl+F filtern.
 - **Beenden**: ⚙ → Beenden oder Ctrl+Q (⌘Q) auf jedem Reiter; es fragt vorher, solange ein Update heruntergeladen wird.
-- **Sprache**: Deutsch, Englisch, Polnisch und Spanisch. Gewählt wird `--lang`, dann *Optionen › Sprache*,
-  dann die Variable `AXROSS_LANG`, dann die Sprache des Systems; ist sie keine der vier, gilt Deutsch.
-  Die Logs bleiben Englisch.
+- **Sprache**: Deutsch, Englisch, Polnisch und Spanisch. Es gilt das Erste davon: `--lang=xx`, die Variable
+  `AXROSS_LANG`, *Optionen › Sprache*, die Sprache des Systems, Deutsch. Die Logs bleiben Englisch.
 
 Jede Option und Taste, der Pfad des Logs, Beenden auf macOS: [Tasten und Kommandozeile](KEYS.md).
 

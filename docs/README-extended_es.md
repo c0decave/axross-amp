@@ -62,8 +62,8 @@ axross-amp --lang pl                # polaco (de, en, pl, es)
 - **Teclas principales**: Space reproducir / pausa, ← / → avanzar o retroceder, V siguiente visualización,
   D mostrar en una pantalla, F11 pantalla completa, Ctrl+F filtro.
 - **Salir**: ⚙ → Salir o Ctrl+Q (⌘Q) en cada pestaña; pregunta antes mientras se descarga una actualización.
-- **Idioma**: alemán, inglés, polaco y español. Decide `--lang`, luego *Opciones › Idioma*, luego la variable
-  `AXROSS_LANG`, luego el idioma del sistema; si no es ninguno de los cuatro, alemán. Los registros siguen en inglés.
+- **Idioma**: alemán, inglés, polaco y español. Vale lo primero que haya: `--lang=xx`, la variable
+  `AXROSS_LANG`, *Opciones › Idioma*, el idioma del sistema, alemán. Los registros siguen en inglés.
 
 Cada opción y tecla, la ruta del registro, salir en macOS: [Teclas y línea de órdenes](KEYS.md).
 

@@ -31,9 +31,9 @@ fn usage() -> String {
     .join("\n\n")
 }
 
-/// The language the user asked for: `--lang` first, then the setting
-/// (`auto`: the system's). A `--lang` that is none of the four ends the
-/// program, in the system's language.
+/// The language the user asked for: `--lang` first, then `AXROSS_LANG`, then
+/// the setting (`auto`: the system's). A `--lang` that is none of the four
+/// ends the program, in the system's language.
 fn start_language(args: &[String], setting: &str) -> axross_amp::i18n::Lang {
     let cli = match axross_amp::i18n::lang_from_args(args) {
         Ok(l) => l,
@@ -82,8 +82,8 @@ fn main() -> eframe::Result {
         .skip(1)
         .map(|a| axross_amp::fspath::os_to_string(&a))
         .collect();
-    // (the language before the first text, --help's included: --lang, the
-    // setting, AXROSS_LANG, the system's)
+    // (the language before the first text, --help's included: --lang,
+    // AXROSS_LANG, the setting, the system's)
     let settings = axross_amp::state::read_amp(
         &axross_amp::state::config_dir().join(axross_amp::state::AMP_FILE),
     );

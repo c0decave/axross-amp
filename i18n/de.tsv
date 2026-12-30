@@ -3,7 +3,7 @@ cli.help.usage	axross-amp [--foreground] [--new-instance] [--lang de|en|pl|es] [
 cli.help.about	Spielt lokale Audiodateien (MP3, FLAC, Ogg Vorbis, Opus, AAC / M4A, ALAC, WAV, AIFF, CAF),\nOrdner und M3U- / PLS-Playlists sowie Internetradio über die http(s)-URL.\nDer Reiter Mixer steuert den Soundserver (pactl), der Reiter Bluetooth BlueZ.\nEin schon laufender Player (Linux) übernimmt die Dateien eines zweiten Starts;\nmit --new-instance startet trotzdem ein weiterer.
 cli.help.detach	Aus einem Terminal gestartet, geht der Player in den Hintergrund und die Eingabe\nkommt zurück; er schreibt nach ~/.cache/axross-amp/detached.log (macOS:\n~/Library/Caches/axross-amp/detached.log). Ein Start, der innerhalb von zwei\nSekunden scheitert, wird dort und sofort gemeldet (Exit-Status 1); einer, der nach\nzwei Sekunden noch startet, läuft im Hintergrund weiter und sagt das (Exit-Status 0).\n--foreground (-F) hält ihn im Terminal, ebenso --debug.
 cli.help.options	--version nennt die Version, --help (-h) diesen Text, --adapters jeden gefundenen\nGrafikadapter und den, mit dem das Fenster zeichnen würde. (--self-test und --after-update gehören\nzum Updater: eine neue Version, die vor dem Einsetzen einmal läuft, und der Start\ndurch „Jetzt neu starten“.)
-cli.help.lang	--lang de|en|pl|es wählt die Sprache der Texte (ebenso der Eintrag Sprache in den\nOptionen und die Variable AXROSS_LANG); ohne eines davon entscheidet die Systemsprache,\nund Deutsch, wenn sie keine der vier ist.
+cli.help.lang	--lang de|en|pl|es wählt die Sprache der Texte. Ohne --lang entscheidet der Reihe nach:\ndie Variable AXROSS_LANG, der Eintrag Sprache in den Optionen, die Systemsprache;\nist keine davon eine der vier, gilt Deutsch.
 cli.help.log	Das Log liegt in ~/.local/state/axross-amp/logs/axross-amp.log (macOS:\n~/Library/Logs/axross-amp, Windows: %LOCALAPPDATA%\\axross-amp\\logs), daneben\ncrash.log: eine Zeile für jeden Start und jeden Panic und der Stack jedes\nThreads bei kill -USR1 <pid> oder wenn das Fenster 5 s lang nicht antwortet.\n--debug schreibt mehr hinein und auch ins Terminal. (Das Log bleibt Englisch.)
 cli.help.gpu	Auf einem Linux-Laptop mit zwei GPUs verlangt Optionen -> Grafik -> Hohe Leistung\n(oder Automatisch auf einem Gerät ohne Akku) die dedizierte über PRIME Render\nOffload; ein Fenster, das sie nicht liefern kann, wird auf der integrierten neu\nerstellt.
 cli.help.keys	Tasten: Space Wiedergabe / Pause, Left / Right 5 s spulen (Shift: 30 s), Ctrl+Left /\nRight vorheriger / nächster Titel, Up / Down oder + / - Lautstärke, Home Anfang des Titels,\nM stumm, N nächster, P vorheriger, V / Shift+V nächste / vorherige Visualisierung,\nJ / L 15 s zurück / vor, D die Bilder auf einer anderen Anzeige, F11 Vollbild,\nEsc raus aus dem Vollbild oder dem großen Bild (oder schließt einen Dialog, die\nAnzeigeansicht), Ctrl+F der Filter der Playlist;\nin der Playlist wählen Ctrl+Up / Down einen Titel, Alt+Up / Down verschiebt ihn, Enter\nspielt ihn, Delete entfernt ihn, Ctrl+Z macht rückgängig.\nDas Mausrad spult über der Position und stellt über dem Regler die Lautstärke ein.
@@ -22,9 +22,12 @@ status.add_failed	Hinzufügen nicht möglich: {why}
 status.adding.one	Wird hinzugefügt… {count} Titel gefunden
 status.adding.other	Wird hinzugefügt… {count} Titel gefunden
 status.nothing_to_add	Nichts hinzuzufügen.
-status.added	{n} hinzugefügt
-status.added_skipped	{n} hinzugefügt, {skipped} übersprungen (kein Audio)
-status.already_in_playlist	{n} schon in der Playlist (nicht noch einmal hinzugefügt)
+status.added.one	{count} hinzugefügt
+status.added.other	{count} hinzugefügt
+status.skipped.one	{count} übersprungen (kein Audio)
+status.skipped.other	{count} übersprungen (kein Audio)
+status.already_in_playlist.one	{count} schon in der Playlist (nicht noch einmal hinzugefügt)
+status.already_in_playlist.other	{count} schon in der Playlist (nicht noch einmal hinzugefügt)
 status.playlist_full	die Playlist fasst höchstens {max} Titel – der Rest blieb draußen
 status.undone.one	Rückgängig: Die Playlist hat wieder ihren {count} Titel.
 status.undone.other	Rückgängig: Die Playlist hat wieder ihre {count} Titel.
@@ -95,7 +98,7 @@ details.playing	Läuft gerade
 banner.no_sound	⚠ Kein Ton – {why}
 banner.retry	Erneut versuchen
 status.no_sound	Kein Ton – {why}
-bluetooth.hold.no_server	Es wird kein stiller Stream gehalten: Der Soundserver kann nicht fragen, welcher Ausgang dieses Gerät ist ({why}), und der Player rät nicht.
+bluetooth.hold.no_server	Es wird kein stiller Stream gehalten: Der Soundserver kann nicht gefragt werden, welcher Ausgang dieses Gerät ist ({why}), und der Player rät nicht.
 bluetooth.hold.other_default	Der Player spielt auf dem Standardausgang, und der ist ein anderes Gerät ({sink}): Kein stiller Stream hält dieses davon ab, in den Leerlauf zu gehen. Mach es zum Standardausgang oder wähle „Als Audioausgang verwenden“.
 bluetooth.hold.none_name	keiner
 bluetooth.hold.other_output	Der Player spielt auf einem anderen Ausgang (oder der dieses Geräts ist noch nicht da): Kein stiller Stream hält dieses Gerät davon ab, in den Leerlauf zu gehen. „Als Audioausgang verwenden“ schon.
@@ -309,6 +312,7 @@ options.frame_rate	Bildratenbegrenzung
 options.hide_cursor	Zeiger im Vollbild ausblenden
 options.language	Sprache
 options.language_auto	System
+options.language_forced	Für diesen Lauf gilt {by}; die Wahl hier wirkt erst ohne {by}.
 options.graphics	Grafik
 graphics.auto_hint	Auf einem Gerät mit Akku die integrierte GPU, auf einem ohne die dedizierte; ein Software-Adapter nur, wo es keine GPU gibt
 graphics.saving_hint	Die integrierte GPU, wo es eine gibt, auch auf einem Desktop
@@ -532,8 +536,8 @@ mixer.err.pactl_old	pactl {major} ist zu alt: Der System-Mixer braucht pactl 16 
 mixer.err.no_server	Kein Soundserver antwortet (PulseAudio oder PipeWire läuft nicht).
 mixer.err.stream	Stream Nr. {index}
 # sound server actions (what could not be done, and why)
-mixer.err.could_not	{what} nicht möglich: {reason}.
-mixer.err.reason_gone	es existiert (nicht mehr)
+mixer.err.could_not	Nicht möglich: {what} – {reason}.
+mixer.err.reason_gone	es existiert nicht (mehr)
 mixer.err.reason_refused	der Soundserver hat es abgelehnt
 mixer.err.reason_value	der Soundserver hat den Wert nicht akzeptiert
 mixer.err.reason_unsupported	der Soundserver unterstützt es nicht
@@ -546,7 +550,13 @@ mixer.what.default	{name} zum Standard machen
 mixer.what.move_stream	den Stream nach {device} verschieben
 mixer.what.port	{device} auf {port} umschalten
 mixer.what.profile	{card} auf {profile} umschalten
-mixer.what.read	{key} lesen
+mixer.what.read_sinks	die Ausgänge lesen
+mixer.what.read_sources	die Eingänge lesen
+mixer.what.read_playback	die Wiedergabe-Streams lesen
+mixer.what.read_recording	die Aufnahme-Streams lesen
+mixer.what.read_cards	die Soundkarten lesen
+mixer.what.read_default_sink	den Standardausgang lesen
+mixer.what.read_default_source	den Standardeingang lesen
 display.err.view_closed	die Ansicht wurde geschlossen
 display.err.no_output	für {profile} kam kein Ausgang
 display.err.no_sure_output	kein Tonausgang, der sicher zu {connector} gehört (wähle ihn im Reiter Mixer)
@@ -842,8 +852,58 @@ picture.showing_on	Wird auf {label} gezeigt
 picture.showing_on_hint	Wird auf {label} gezeigt\nD oder Escape dort holt es zurück
 picture.detached_said	Das Bild ist in einem eigenen Fenster – klicke, um es zurückzuholen
 picture.detached_hint	Das Bild ist in einem eigenen Fenster\nEin Klick hier oder Escape dort holt es zurück
-save.failed	{what} kann nicht gespeichert werden: {why}
+save.failed_state	Der Zustand des Players kann nicht gespeichert werden: {why}
+save.failed_equalizer	Der Equalizer kann nicht gespeichert werden: {why}
+save.failed_output	Die Ausgabe kann nicht gespeichert werden: {why}
+save.failed_settings	Die Einstellungen können nicht gespeichert werden: {why}
 bluetooth.kind.audio_device	Audiogerät
 # pactl
 mixer.err.pactl_missing	pactl ist nicht installiert
 mixer.err.pactl_slow	pactl {args} hat länger als {secs} s gebraucht
+update.err.not_json	GitHubs Antwort ist kein JSON
+update.err.no_tag	das Release hat keinen Tag
+update.err.bad_tag	der Tag {tag} des Releases ist keine Version
+update.err.draft	das neueste Release ist ein Entwurf oder eine Vorabversion
+update.err.not_https	keine https-Adresse
+update.err.user_name	eine Adresse mit Benutzernamen
+update.err.port	eine Adresse mit Port
+update.err.not_github	{host} ist nicht GitHub
+update.err.redirect	{host} hat ohne https-Adresse weitergeleitet
+update.err.refused	{host} hat abgelehnt ({status}): vielleicht zu viele Anfragen; versuch es in einer Stunde wieder
+update.err.not_found	{host}: nicht gefunden (404)
+update.err.answered	{host} hat mit {status} geantwortet
+update.err.larger	{host}: Die Datei ist größer als {max} Bytes
+update.err.cancelled	abgebrochen
+update.err.redirects	mehr als {max} Weiterleitungen
+update.err.no_network	dieser Build hat keinen Netzzugang
+update.err.sig_size	{file} hat {bytes} Bytes und ist keine Ed25519-Signatur
+update.err.no_key	{file} ist mit keinem brauchbaren Release-Schlüssel signiert: Keiner ist hinterlegt (ein Schlüssel aus Nullen, mit kleiner Ordnung oder nicht kanonisch zählt nicht)
+update.err.wrong_key	{file} ist nicht mit dem Release-Schlüssel von axross-amp signiert
+update.err.sums_long	{file} hat zu viele Zeilen
+update.err.sums_no_name	{file}: eine Zeile ohne Namen
+update.err.sums_no_sum	{file}: eine Zeile ohne SHA-256
+update.err.sums_plain	{file}: ein Dateiname mit unerlaubten Zeichen
+update.err.sums_twice	{file} nennt eine Datei zweimal
+update.err.not_newer	{version} ist nicht neuer als dieses Programm ({current})
+update.err.no_file_for	im Release ist keine Datei für dieses Programm
+update.err.lacks	dem Release fehlt {name}
+update.err.unsigned	das Release ist nicht signiert ({file} fehlt)
+update.err.not_text	{file} ist kein Text
+update.err.no_entry	{file} hat keinen Eintrag für {name}
+update.err.digest	GitHubs Prüfsumme von {name} ist nicht die signierte
+update.err.size	{name} hat {bytes} Bytes; geholt werden höchstens {max}
+update.err.short	{name}: Nur {got} von {size} Bytes sind angekommen
+update.err.sha	{name}: Die SHA-256-Prüfsumme ist nicht die signierte
+update.err.cannot_run	es lässt sich hier nicht ausführen ({error})
+update.err.no_answer	es hat nach {secs} s nicht geantwortet
+update.err.no_start	es startet hier nicht ({status})
+update.err.no_start_said	es startet hier nicht ({status}: {said})
+update.err.unwritable_new	der Ordner des Programms ist nicht beschreibbar; das neue Programm liegt in {path}
+update.err.changed_download	die heruntergeladene Datei wurde nach der Prüfung verändert
+update.err.changed_target	{path} wurde seit dem Start dieses Players geändert (ein anderer hat aktualisiert): Es ist schon das neue Programm
+update.err.not_installed	axross-amp {version} wurde nicht installiert: {why}; dieses hier bleibt
+update.err.folder_in_way	{path} ist ein Ordner: Verschiebe ihn, um zu aktualisieren
+update.err.changed_new	das neue Programm wurde nach der Prüfung verändert; nicht gestartet
+update.err.ended	das neue Programm hat sich beim Start beendet ({status})
+update.err.missing	{path} ist nicht da
+update.err.busy	ein anderes axross-amp spielt gerade ein Update ein

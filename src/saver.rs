@@ -86,8 +86,10 @@ impl Saver {
                             Message::Flush(ack) => flushes.push(ack),
                         }
                     }
-                    let fail = |what: &str, e: std::io::Error| {
-                        let _ = etx.send(t!("save.failed", what = what, why = e.to_string()));
+                    // (a sentence each, not a word put into one: the
+                    // article and the verb differ with the thing)
+                    let fail = |said: String| {
+                        let _ = etx.send(said);
                     };
                     if let Some((s, version)) = pending.state {
                         w.fetch_add(1, Ordering::Relaxed);
@@ -98,25 +100,25 @@ impl Saver {
                                 let _ = atx.send((kept, version));
                             }
                             Ok(_) => {}
-                            Err(e) => fail("the player state", e),
+                            Err(e) => fail(t!("save.failed_state", why = e.to_string())),
                         }
                     }
                     if let Some(e) = pending.eq {
                         w.fetch_add(1, Ordering::Relaxed);
                         if let Err(err) = state::write_eq(&dir.join(state::AUDIO_FILE), &e) {
-                            fail("the equalizer", err);
+                            fail(t!("save.failed_equalizer", why = err.to_string()));
                         }
                     }
                     if let Some(o) = pending.output {
                         w.fetch_add(1, Ordering::Relaxed);
                         if let Err(err) = state::write_output(&dir, &o) {
-                            fail("the output", err);
+                            fail(t!("save.failed_output", why = err.to_string()));
                         }
                     }
                     if let Some(a) = pending.amp {
                         w.fetch_add(1, Ordering::Relaxed);
                         if let Err(err) = state::write_amp(&dir.join(state::AMP_FILE), &a) {
-                            fail("the settings", err);
+                            fail(t!("save.failed_settings", why = err.to_string()));
                         }
                     }
                     if let Some(cover) = pending.cover {

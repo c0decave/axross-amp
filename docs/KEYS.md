@@ -12,7 +12,7 @@ axross-amp https://example.org/radio.mp3
 axross-amp --foreground song.flac   # stays in the terminal (-F)
 axross-amp --new-instance           # a second player (normally a second start hands its files over)
 axross-amp --adapters               # every graphics adapter and the one the window would use
-axross-amp --lang pl                # the language of the texts: de, en, pl or es
+axross-amp --lang=pl                # the language of the texts: de, en, pl or es
 axross-amp --version                # its version; --help (-h) the options and keys
 ```
 
@@ -21,17 +21,30 @@ axross-amp --version                # its version; --help (-h) the options and k
 ## Language
 
 The window, `--help` and what the program prints on the command line are in German, English,
-Polish or Spanish; the log files stay English. The language is, first hit wins:
+Polish or Spanish. The log (`axross-amp.log`) and `crash.log` stay English. What the program prints
+on the command line is in your language, also where it lands in `detached.log`; that file holds both.
+The language is, first hit wins:
 
-1. `--lang de|en|pl|es`, or the choice in *Options › Language* (kept in the settings);
+1. `--lang=de|en|pl|es`;
 2. the variable `AXROSS_LANG`;
-3. the system's language (`LC_ALL`, `LC_MESSAGES`, `LANG`; the preferred languages of Windows
+3. the choice in *Options › Language* (kept in the settings);
+4. the system's language (`LC_ALL`, `LC_MESSAGES`, `LANG`; the preferred languages of Windows
    and macOS);
-4. German, where none of these names one of the four.
+5. German, where none of these names one of the four.
 
-A change in *Options › Language* applies at once. The pages under `docs/` are English; the README
+Write `--lang=pl` with `=` in a launcher: 0.17.x, which does not know the option, would take the
+`pl` of `--lang pl` for a file.
+
+A change in *Options › Language* applies at once (while `--lang` or `AXROSS_LANG` decide, the menu
+says so, and the choice counts at a start without them). Texts already on screen - the status line,
+notices, error messages - stay in the old language until they are made again; the file dialog starts
+again in its first folder. The pages under `docs/` are English; the README
 and the extended README are also in [German](../README_de.md), [Polish](../README_pl.md) and
 [Spanish](../README_es.md).
+
+A program that uses this crate as a library says its language with `axross_amp::load_language`
+before the first text; without that the texts are in the system's language (`AXROSS_LANG`, the
+locale), else German.
 
 ## Started from a terminal
 

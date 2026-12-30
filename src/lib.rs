@@ -15,60 +15,27 @@ macro_rules! say {
 }
 
 // (the texts of the window and the command line in de, en, pl and es:
-// axross-shared's i18n/i18n.rs, copied - kit.lock; the catalogs are i18n/*.tsv)
+// axross-shared's i18n/i18n.rs, copied - kit.lock; the catalogs are
+// i18n/*.tsv. Without a language said by the program - `load_language`,
+// `start_language` - the first text takes the system's, else German.)
 #[macro_use]
+#[path = "i18n.rs"]
 #[allow(unsafe_code, clippy::all)]
 #[rustfmt::skip]
-pub mod i18n;
+mod i18n_kit;
 
-/// The texts of the four languages (`i18n/*.tsv`), compiled in.
-pub const CATALOGS: i18n::Catalogs = i18n_catalogs!("../i18n");
-
-/// The language the user asked for: `--lang` first, then the setting
-/// (`auto`: the system's), then `AXROSS_LANG` and the locale - and German
-/// where none of them names one of the four. Loads the catalogs.
-pub fn start_language(cli: Option<i18n::Lang>, setting: &str) -> i18n::Lang {
-    let over = cli
-        .map(|l| l.code().to_string())
-        .or_else(|| (setting != "auto").then(|| setting.to_string()));
-    let lang = i18n::init(CATALOGS, over.as_deref());
-    LANGUAGE_READY.store(true, std::sync::atomic::Ordering::SeqCst);
-    lang
+/// The i18n runtime; `tr`, `load`, `init`, `lang` and `set_lang` are this
+/// crate's own (src/language.rs): no text is looked up without catalogs.
+pub mod i18n {
+    pub use crate::i18n_kit::*;
+    pub use crate::language::{init, lang, load, set_lang, tr};
 }
 
-/// Whether the catalogs are loaded (the player's main loads them at its start).
-static LANGUAGE_READY: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(false);
-
-/// The catalogs loaded with `lang` chosen (a window made by a test or by a
-/// program that chooses its language itself).
-pub fn load_language(lang: i18n::Lang) {
-    i18n::load(CATALOGS, lang);
-    LANGUAGE_READY.store(true, std::sync::atomic::Ordering::SeqCst);
-}
-
-/// The catalogs loaded in the system's language (German where it is none of
-/// the four), unless a language was chosen already: for a program that makes
-/// the window without the player's `main` (the Android app).
-pub fn ensure_language() {
-    if !LANGUAGE_READY.load(std::sync::atomic::Ordering::SeqCst) {
-        start_language(None, "auto");
-    }
-}
-
-/// A language chosen in the settings (`auto`: the system's, else German)
-/// takes effect at once: every text is looked up per frame.
-pub fn apply_language(setting: &str) {
-    let over = (setting != "auto").then_some(setting);
-    let (lang, _) = i18n::detect(over);
-    i18n::set_lang(lang);
-}
-
-/// The catalogs loaded with English chosen (tests assert the English
-/// texts; the language is process-wide, so it is set once, never swapped).
-pub fn english_for_tests() {
-    static ONCE: std::sync::Once = std::sync::Once::new();
-    ONCE.call_once(|| load_language(i18n::Lang::En));
-}
+mod language;
+pub use language::{
+    CATALOGS, apply_language, english_for_tests, ensure_language, language_forced_by,
+    load_language, start_language,
+};
 
 pub mod analyzer;
 pub mod app;

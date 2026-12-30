@@ -3,7 +3,7 @@ cli.help.usage	axross-amp [--foreground] [--new-instance] [--lang de|en|pl|es] [
 cli.help.about	Play local audio (MP3, FLAC, Ogg Vorbis, Opus, AAC / M4A, ALAC, WAV, AIFF, CAF),\nfolders and M3U / PLS playlists, and internet radio by its http(s) URL.\nThe Mixer tab drives the sound server (pactl), the Bluetooth tab BlueZ.\nA player already running (Linux) takes the files of a second start;\n--new-instance starts another one anyway.
 cli.help.detach	Started from a terminal it goes to the background and the prompt comes\nback; it writes to ~/.cache/axross-amp/detached.log (macOS:\n~/Library/Caches/axross-amp/detached.log). A start that fails within two\nseconds is said there and then (exit status 1); one still starting after\ntwo seconds goes on in the background and says so (exit status 0).\n--foreground (-F) keeps it in the terminal, and so does --debug.
 cli.help.options	--version says which version it is, --help (-h) this, --adapters every\ngraphics adapter found and the one the window would draw with. (--self-test and --after-update are the\nupdater's: a new release run once before it is put in place, and started\nby Restart now.)
-cli.help.lang	--lang de|en|pl|es chooses the language of the texts (as does the Language entry in\nOptions and the variable AXROSS_LANG); without any of them the system's language\ndecides, and German where that is none of the four.
+cli.help.lang	--lang de|en|pl|es chooses the language of the texts. Without it, in this order: the\nvariable AXROSS_LANG, the Language entry in Options, the system's language; where\nnone of them is one of the four, German.
 cli.help.log	Its log is ~/.local/state/axross-amp/logs/axross-amp.log (macOS:\n~/Library/Logs/axross-amp, Windows: %LOCALAPPDATA%\\axross-amp\\logs), with\ncrash.log beside it: a line for every start, every panic, and a stack of\nevery thread on kill -USR1 <pid> or when the window stops answering for\n5 s. --debug writes more to it, and to the terminal.
 cli.help.gpu	On a Linux laptop with two GPUs, Options -> Graphics -> High performance\n(or Auto on a machine without a battery) asks for the dedicated one\nthrough PRIME render offload; a window it cannot give is made again on\nthe integrated one.
 cli.help.keys	Keys: Space play / pause, Left / Right seek 5 s (Shift: 30 s), Ctrl+Left /\nRight previous / next, Up / Down or + / - volume, Home the track's start,\nM mute, N next, P previous, V / Shift+V the next / previous visualization,\nJ / L back / on 15 s, D the pictures on another display, F11 full screen,\nEsc out of full screen or the large picture (or closes a dialog, the\ndisplay view), Ctrl+F the playlist's filter;\nin the playlist Ctrl+Up / Down choose a track, Alt+Up / Down move it, Enter\nplay it, Delete remove it, Ctrl+Z undo.\nThe mouse wheel seeks over the position and sets the volume over its slider.
@@ -22,9 +22,12 @@ status.add_failed	Cannot add: {why}
 status.adding.one	Adding… {count} track found
 status.adding.other	Adding… {count} tracks found
 status.nothing_to_add	Nothing to add.
-status.added	{n} added
-status.added_skipped	{n} added, {skipped} skipped (not audio)
-status.already_in_playlist	{n} already in the playlist (not added again)
+status.added.one	{count} added
+status.added.other	{count} added
+status.skipped.one	{count} skipped (not audio)
+status.skipped.other	{count} skipped (not audio)
+status.already_in_playlist.one	{count} already in the playlist (not added again)
+status.already_in_playlist.other	{count} already in the playlist (not added again)
 status.playlist_full	the playlist holds at most {max} tracks - the rest was left out
 status.undone.one	Undone: the playlist has its {count} track again.
 status.undone.other	Undone: the playlist has its {count} tracks again.
@@ -309,6 +312,7 @@ options.frame_rate	Frame rate cap
 options.hide_cursor	Hide the pointer in full screen
 options.language	Language
 options.language_auto	System
+options.language_forced	{by} decides for this run; the choice here counts without it.
 options.graphics	Graphics
 graphics.auto_hint	On a machine with a battery the integrated GPU, on one without the dedicated one; a software adapter only where there is no GPU
 graphics.saving_hint	The integrated GPU where there is one, on a desktop too
@@ -546,7 +550,13 @@ mixer.what.default	make {name} the default
 mixer.what.move_stream	move the stream to {device}
 mixer.what.port	switch {device} to {port}
 mixer.what.profile	switch {card} to {profile}
-mixer.what.read	read the {key}
+mixer.what.read_sinks	read the outputs
+mixer.what.read_sources	read the inputs
+mixer.what.read_playback	read the playback streams
+mixer.what.read_recording	read the recording streams
+mixer.what.read_cards	read the sound cards
+mixer.what.read_default_sink	read the default output
+mixer.what.read_default_source	read the default input
 display.err.view_closed	the view was closed
 display.err.no_output	no output came for {profile}
 display.err.no_sure_output	no sound output that is surely {connector}'s (choose it in the Mixer tab)
@@ -842,8 +852,58 @@ picture.showing_on	Showing on {label}
 picture.showing_on_hint	Showing on {label}\nD or Escape there brings it back
 picture.detached_said	The picture is in a window of its own - click to bring it back
 picture.detached_hint	The picture is in a window of its own\nClick here or Escape there brings it back
-save.failed	Cannot save {what}: {why}
+save.failed_state	Cannot save the player state: {why}
+save.failed_equalizer	Cannot save the equalizer: {why}
+save.failed_output	Cannot save the output: {why}
+save.failed_settings	Cannot save the settings: {why}
 bluetooth.kind.audio_device	Audio Device
 # pactl
 mixer.err.pactl_missing	pactl is not installed
 mixer.err.pactl_slow	pactl {args} took longer than {secs} s
+update.err.not_json	GitHub's answer is not JSON
+update.err.no_tag	the release has no tag
+update.err.bad_tag	the release's tag {tag} is no version
+update.err.draft	the latest release is a draft or a pre-release
+update.err.not_https	not an https address
+update.err.user_name	an address with a user name
+update.err.port	an address with a port
+update.err.not_github	{host} is not GitHub
+update.err.redirect	{host} redirected without an https address
+update.err.refused	{host} refused ({status}): perhaps too many checks; try again in an hour
+update.err.not_found	{host}: not found (404)
+update.err.answered	{host} answered {status}
+update.err.larger	{host}: the file is larger than {max} bytes
+update.err.cancelled	cancelled
+update.err.redirects	more than {max} redirects
+update.err.no_network	no network in this build
+update.err.sig_size	{file} is {bytes} bytes, not an Ed25519 signature
+update.err.no_key	{file} is not signed with a usable release key: none is pinned (an all-zero, small-order or non-canonical key is none)
+update.err.wrong_key	{file} is not signed with axross-amp's release key
+update.err.sums_long	{file} has too many lines
+update.err.sums_no_name	{file}: a line without a name
+update.err.sums_no_sum	{file}: a line without a SHA-256
+update.err.sums_plain	{file}: a file name that is not plain
+update.err.sums_twice	{file} names a file twice
+update.err.not_newer	{version} is not newer than this program ({current})
+update.err.no_file_for	no release file for this program
+update.err.lacks	the release has no {name}
+update.err.unsigned	the release is not signed (no {file})
+update.err.not_text	{file} is not text
+update.err.no_entry	{file} has no entry for {name}
+update.err.digest	GitHub's digest of {name} is not the signed one
+update.err.size	{name} is {bytes} bytes; at most {max} are fetched
+update.err.short	{name}: {got} of {size} bytes came
+update.err.sha	{name}: the SHA-256 is not the signed one
+update.err.cannot_run	it cannot be run here ({error})
+update.err.no_answer	it did not answer within {secs} s
+update.err.no_start	it does not start here ({status})
+update.err.no_start_said	it does not start here ({status}: {said})
+update.err.unwritable_new	the program's folder cannot be written; the new program is in {path}
+update.err.changed_download	the downloaded file changed since it was checked
+update.err.changed_target	{path} changed since this player started (another one updated it): it is the new program already
+update.err.not_installed	axross-amp {version} was not installed: {why}; this one is kept
+update.err.folder_in_way	{path} is a folder: move it away to update
+update.err.changed_new	the new program changed since it was checked; not started
+update.err.ended	the new program ended at its start ({status})
+update.err.missing	{path} is not there
+update.err.busy	another axross-amp is putting an update in place
