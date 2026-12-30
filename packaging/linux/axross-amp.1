@@ -1,7 +1,7 @@
 .\" SPDX-License-Identifier: Apache-2.0
 .\" The options are those of `axross-amp --help` (src/main.rs);
 .\" tests/packaging.rs checks that every one of them is here.
-.TH AXROSS-AMP 1 "2026-12-14" "axross-amp 0.17.5" "User Commands"
+.TH AXROSS-AMP 1 "2026-12-30" "axross-amp 0.18.0" "User Commands"
 .SH NAME
 axross-amp \- music player with an equalizer, visualizations, a mixer and Bluetooth
 .SH SYNOPSIS
@@ -40,10 +40,12 @@ terminal as \fB\-\-foreground\fR does.
 Start another player even when one is running.
 .TP
 .BI \-\-lang " xx"
-The language of the texts: \fBde\fR, \fBen\fR, \fBpl\fR or \fBes\fR. Without
-it the setting \fIOptions\fR \(rA \fILanguage\fR, then the variable
-\fBAXROSS_LANG\fR, then the system's language decide; where that is none of the
-four, German. The log stays English.
+The language of the texts: \fBde\fR, \fBen\fR, \fBpl\fR or \fBes\fR
+(write \fB\-\-lang=\fIxx\fR in a launcher: older versions take the value of
+\fB\-\-lang \fIxx\fR for a file). Without it, in this order: the variable
+\fBAXROSS_LANG\fR, the setting \fIOptions\fR \(rA \fILanguage\fR, the system's
+language; where none of them is one of the four, German. The log and
+crash.log stay English; messages on the command line follow the language.
 .TP
 .BR \-h ", " \-\-help
 Print the usage, the keys, and exit.

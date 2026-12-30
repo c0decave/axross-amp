@@ -107,19 +107,25 @@
   </supports>
   <screenshots>
     <screenshot type="default">
-      <image>https://raw.githubusercontent.com/c0decave/axross-amp/v0.17.4/docs/window.png</image>
+      <image>https://raw.githubusercontent.com/c0decave/axross-amp/v0.18.0/docs/window.png</image>
       <caption>The player window</caption>
     </screenshot>
     <screenshot>
-      <image>https://raw.githubusercontent.com/c0decave/axross-amp/v0.17.4/docs/designs.png</image>
+      <image>https://raw.githubusercontent.com/c0decave/axross-amp/v0.18.0/docs/designs.png</image>
       <caption>The ten designs</caption>
     </screenshot>
     <screenshot>
-      <image>https://raw.githubusercontent.com/c0decave/axross-amp/v0.17.4/docs/mixer.png</image>
+      <image>https://raw.githubusercontent.com/c0decave/axross-amp/v0.18.0/docs/mixer.png</image>
       <caption>The mixer tab</caption>
     </screenshot>
   </screenshots>
   <releases>
+    <release version="0.18.0" date="2026-12-30">
+      <description>
+        <p>German, English, Polish and Spanish; where the system's language is none of these, the window is now German (before: English). zbus 5.19.2 and zvariant 5.15.2: security fixes (RUSTSEC-2026-0724, -0740, -0741).</p>
+      </description>
+      <url type="details">https://github.com/c0decave/axross-amp/releases/tag/v0.18.0</url>
+    </release>
     <release version="0.17.5" date="2026-12-14">
       <description>
         <p>A log file and crash.log with thread dumps (kill -USR1, and by itself when the window stops answering); Cargo features, a man page and AppStream metainfo for distributions; owned_ttf_parser 0.25.3.</p>

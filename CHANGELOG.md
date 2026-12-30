@@ -4,14 +4,31 @@ axross-amp is axross's Media Player as a program of its own, in Rust. The
 versions before 0.14.0 were not published; they are listed so the history
 reads whole.
 
-## Unreleased
+## 0.18.0 - 2026-12-30
+
+Four languages (German, English, Polish, Spanish); security fixes in zbus and zvariant.
+
+### Changed
+- **The default language is now German.** Up to 0.17.5 the window was always English. Now it is in
+  the system's language where that is German, English, Polish or Spanish, and in German everywhere
+  else (French, Italian, `C`, `POSIX`, nothing set). To get English: ⚙ → *Optionen* → *Sprache* →
+  *English*, or start with `--lang=en`, or set `AXROSS_LANG=en`.
+- A program that uses this crate as a library gets the same texts: the system's language, else
+  German. It says another with `axross_amp::load_language`.
+
+### Security
+- zbus 5.19.2 and zvariant 5.15.2: fixes for denial of service over D-Bus (RUSTSEC-2026-0724,
+  RUSTSEC-2026-0740, RUSTSEC-2026-0741). Linux: the player's media keys (MPRIS), Bluetooth tab and
+  network check use D-Bus.
 
 ### Added
 - Languages: German, English, Polish, Spanish
-  - The whole window, `--help` and the command line's messages speak all four, in the informal
-    form of address. The language is the system's where it is one of the four, else German;
-    `--lang xx`, the variable `AXROSS_LANG` and *Options › Language* choose another, and a choice in
-    the window applies at once. Log files stay English.
+  - The window, `--help`, the command line's messages and the updater's messages speak all four, in
+    the informal form of address. What the system, a server or another program says stays as it is.
+  - The order of the choice: `--lang=xx`, the variable `AXROSS_LANG`, *Options › Language*, the
+    system's language, German. A choice in the window applies at once.
+  - `axross-amp.log` and `crash.log` stay English. Messages of the command line that land in
+    `detached.log` are in your language.
   - The texts are catalogs in `i18n/*.tsv` (the shared i18n kit, `kit.lock`); `scripts/kit/check_catalogs.py`
     checks in CI that all four are complete, with the same placeholders and the plural forms Polish needs.
   - Track titles, artists, file names, tags, stream metadata and device names stay as they are.
