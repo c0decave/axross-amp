@@ -45,7 +45,7 @@ czterech – niemiecki). Możesz to zmienić przez `--lang=xx`, zmienną `AXROSS
 - **Pokaż na ekranie** – obrazy na pełnym ekranie telewizora lub projektora, dźwięk przeniesiony na jego wyjście HDMI lub DisplayPort
 - **Mikser i Bluetooth w środku** – urządzenia i aplikacje serwera dźwięku, parowanie i *Utrzymuj połączenie* dla głośnika
 - **Jak w domu na pulpicie** – klawisze multimedialne MPRIS (Linux), jedna instancja, playlista i stan wspólne z axross
-- **Podpisane aktualizacje** – Opcje › Sprawdź aktualizacje… instaluje tylko wydanie podpisane kluczem zapisanym w programie
+- **Podpisane aktualizacje** – najpierw pyta, zanim ich poszuka; Opcje › Sprawdź aktualizacje… instaluje tylko wydanie podpisane kluczem zapisanym w programie
 
 ## Szybki start
 

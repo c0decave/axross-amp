@@ -26,15 +26,15 @@ fn open_options(h: &mut egui_kittest::Harness<'_, axross_amp::app::App>) {
 }
 
 #[test]
-fn updates_are_said_by_default_and_a_source_build_is_not_replaced() {
+fn a_new_installation_asks_first_and_a_source_build_is_not_replaced() {
     let dir = folder("update-window");
     let mut h = harness(&dir, Vec::new());
     settle(&mut h, 2);
     open_options(&mut h);
-    // the setting: said when one is out, by default
+    // the setting: asked first, by default
     assert_eq!(
         h.state().settings_update_mode(),
-        axross_amp::update::UpdateMode::Notify
+        axross_amp::update::UpdateMode::Ask
     );
     h.get_by_label("Check for updates…").click();
     settle(&mut h, 3);
@@ -57,6 +57,10 @@ fn the_update_setting_is_kept_in_the_settings() {
     let mut h = harness(&dir, Vec::new());
     settle(&mut h, 2);
     open_options(&mut h);
+    // (the menu scrolls: the fourth choice is below its edge)
+    h.get_by_label("Download and install by themselves")
+        .scroll_to_me();
+    settle(&mut h, 30);
     h.get_by_label("Download and install by themselves").click();
     settle(&mut h, 3);
     assert_eq!(

@@ -907,3 +907,10 @@ update.err.changed_new	das neue Programm wurde nach der Prüfung verändert; nic
 update.err.ended	das neue Programm hat sich beim Start beendet ({status})
 update.err.missing	{path} ist nicht da
 update.err.busy	ein anderes axross-amp spielt gerade ein Update ein
+update.mode_ask	Vorher fragen
+update.mode_ask_hint	Nichts geht an GitHub, bevor du geantwortet hast
+update.ask_text	axross-amp möchte bei GitHub nach einer neuen Version fragen. GitHub sieht dabei deine IP-Adresse und deine Version. Darf es das?
+update.ask_off	Immer: beim Start und einmal am Tag. Ganz abstellen: ⚙ → Optionen → Updates: Aus.
+update.ask_always	Immer
+update.ask_once	Ja
+update.ask_no	Nein

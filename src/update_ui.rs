@@ -35,8 +35,51 @@ enum Done {
     Restarted(Result<(), String>),
 }
 
+/// The question before the first check nobody asked for (the setting
+/// *Ask first*), once in a run.
+enum Question {
+    NotYet,
+    /// Whether the network may be used (not offline, not metered), asked of
+    /// the system on a thread: no question where not.
+    Looking(Receiver<bool>),
+    Open,
+    Answered,
+}
+
+/// The question's three answers; only *Always* is kept.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Answer {
+    Always,
+    Once,
+    No,
+}
+
+/// Fetches nobody asked for at this moment: each a line in the log.
+struct Logged {
+    web: Arc<dyn Fetch>,
+    purpose: &'static str,
+}
+
+impl Fetch for Logged {
+    fn get(&self, url: &str) -> Result<update::Reply, String> {
+        let host = crate::background::host(url);
+        let reply = self.web.get(url);
+        let what = match &reply {
+            Ok(r) => format!("answered {}", r.status),
+            Err(_) => "failed".into(),
+        };
+        crate::background::log(self.purpose, host, &what);
+        reply
+    }
+}
+
 pub struct Updater {
     pub open: bool,
+    question: Question,
+    /// *Yes* (this once): one check to make.
+    once: bool,
+    /// When the network was last found not to be used.
+    not_usable: Option<std::time::Instant>,
     pub stage: Stage,
     install: Install,
     rx: Option<Receiver<Done>>,
@@ -115,6 +158,9 @@ impl Updater {
     pub fn with_source(install: Install, source: Source) -> Updater {
         Updater {
             open: false,
+            question: Question::NotYet,
+            once: false,
+            not_usable: None,
             stage: Stage::Idle,
             install,
             rx: None,
@@ -151,10 +197,20 @@ impl Updater {
             self.cancel.store(true, Ordering::Relaxed);
         }
         let env = std::env::var(update::NO_CHECK_ENV).ok();
+        if mode != UpdateMode::Ask {
+            self.once = false;
+        }
         if mode == UpdateMode::Off
             || !update::start_check_allowed(true, env.as_deref())
             || !self.install.can_update()
         {
+            if matches!(self.question, Question::Open | Question::Looking(_)) {
+                self.question = Question::NotYet;
+            }
+            return;
+        }
+        if mode == UpdateMode::Ask && !self.once {
+            self.consider_asking(ctx);
             return;
         }
         let since = self
@@ -164,7 +220,7 @@ impl Updater {
         if self.busy() || matches!(self.stage, Stage::Ready(_) | Stage::Saved(..)) {
             return;
         }
-        if !update::check_due(since, failed) {
+        if !std::mem::take(&mut self.once) && !update::check_due(since, failed) {
             // (an idle window wakes for the next one)
             let every = if failed {
                 update::CHECK_AGAIN
@@ -202,8 +258,12 @@ impl Updater {
         let (ctx, source) = (ctx.clone(), self.source.clone());
         std::thread::spawn(move || {
             let net = (source.network)();
+            let web = Logged {
+                web: source.web,
+                purpose: "update check",
+            };
             let done = if update::network_allows(net) {
-                Done::Checked(update::latest(&*source.web))
+                Done::Checked(update::latest(&web))
             } else {
                 Done::NotNow(if net.offline == Some(true) {
                     "offline".into()
@@ -214,6 +274,93 @@ impl Updater {
             let _ = tx.send(done);
             ctx.request_repaint();
         });
+    }
+
+    /// The question, where the network may be used: nothing goes out here.
+    fn consider_asking(&mut self, ctx: &egui::Context) {
+        match &self.question {
+            Question::NotYet => {
+                if let Some(at) = self.not_usable
+                    && at.elapsed() < update::CHECK_AGAIN
+                {
+                    ctx.request_repaint_after(update::CHECK_AGAIN - at.elapsed());
+                    return;
+                }
+                let (tx, rx) = channel();
+                let (ctx, network) = (ctx.clone(), self.source.network);
+                std::thread::spawn(move || {
+                    let _ = tx.send(update::network_allows(network()));
+                    ctx.request_repaint();
+                });
+                self.question = Question::Looking(rx);
+            }
+            Question::Looking(rx) => match rx.try_recv() {
+                Ok(true) => {
+                    self.question = Question::Open;
+                    crate::background::log("update check", "api.github.com", "asking the user");
+                    ctx.request_repaint();
+                }
+                Ok(false) => {
+                    self.question = Question::NotYet;
+                    self.not_usable = Some(std::time::Instant::now());
+                    ctx.request_repaint_after(update::CHECK_AGAIN);
+                }
+                Err(std::sync::mpsc::TryRecvError::Empty) => {}
+                Err(std::sync::mpsc::TryRecvError::Disconnected) => {
+                    self.question = Question::NotYet;
+                }
+            },
+            Question::Open | Question::Answered => {}
+        }
+    }
+
+    /// Whether the question stands.
+    pub fn asking(&self) -> bool {
+        self.mode == UpdateMode::Ask && matches!(self.question, Question::Open)
+    }
+
+    /// The question's answer; true when the setting changed (*Always*).
+    pub fn answer(&mut self, answer: Answer, mode: &mut UpdateMode) -> bool {
+        self.question = Question::Answered;
+        self.last_check = None;
+        match answer {
+            Answer::Always => {
+                *mode = UpdateMode::Notify;
+                true
+            }
+            Answer::Once => {
+                self.once = true;
+                false
+            }
+            Answer::No => {
+                crate::background::log("update check", "api.github.com", "not made: not allowed");
+                false
+            }
+        }
+    }
+
+    /// The question in the window: words and three buttons, still - no
+    /// focus taken, nothing over the picture. True when the setting changed.
+    pub fn question(&mut self, ui: &mut Ui, mode: &mut UpdateMode) -> bool {
+        let mut answer = None;
+        ui.add(egui::Label::new(t!("update.ask_text")).wrap());
+        ui.add(egui::Label::new(RichText::new(t!("update.ask_off")).small().weak()).wrap());
+        ui.horizontal_wrapped(|ui| {
+            for (a, words) in [
+                (Answer::Always, t!("update.ask_always")),
+                (Answer::Once, t!("update.ask_once")),
+                (Answer::No, t!("update.ask_no")),
+            ] {
+                if ui.button(words).clicked() {
+                    answer = Some(a);
+                }
+            }
+        });
+        let changed = answer.is_some_and(|a| self.answer(a, mode));
+        if answer.is_some() {
+            ui.ctx().request_repaint();
+        }
+        changed
     }
 
     /// Whether this window is to close (*Restart now*'s new program up):
@@ -291,7 +438,7 @@ impl Updater {
         });
     }
 
-    fn download(&mut self, ctx: &egui::Context, release: Release) {
+    fn download(&mut self, ctx: &egui::Context, release: Release, unasked: bool) {
         self.stage = Stage::Downloading(release.version);
         self.cancel.store(false, Ordering::Relaxed);
         self.done.store(0, Ordering::Relaxed);
@@ -305,6 +452,14 @@ impl Updater {
             self.total.clone(),
             self.source.clone(),
         );
+        let web: Arc<dyn Fetch> = if unasked {
+            Arc::new(Logged {
+                web: source.web.clone(),
+                purpose: "update download",
+            })
+        } else {
+            source.web.clone()
+        };
         let ctx = ctx.clone();
         std::thread::spawn(move || {
             let mut last = 0u64;
@@ -312,7 +467,7 @@ impl Updater {
                 &release,
                 &install,
                 source.current,
-                &*source.web,
+                &*web,
                 &source.keys,
                 &source.cache,
                 &mut |d, t| {
@@ -396,7 +551,7 @@ impl Updater {
                 if quiet && auto && self.mode == UpdateMode::Install && !refused {
                     // (put in place by itself: checked, run once, renamed -
                     // and nothing restarted)
-                    self.download(ctx, release);
+                    self.download(ctx, release, true);
                     self.quiet = true;
                     return;
                 }
@@ -609,7 +764,7 @@ impl Updater {
                 ui.label(t!("update.explain"));
                 ui.horizontal(|ui| {
                     if ui.button(t!("update.download")).clicked() {
-                        self.download(ui.ctx(), release.clone());
+                        self.download(ui.ctx(), release.clone(), false);
                     }
                     ui.hyperlink_to(t!("update.release_link"), release.page());
                 });
@@ -679,6 +834,7 @@ fn mode_choice(ui: &mut Ui, mode: &mut UpdateMode) -> bool {
         if ui
             .radio(*mode == m, m.text())
             .on_hover_text(match m {
+                UpdateMode::Ask => t!("update.mode_ask_hint"),
                 UpdateMode::Off => t!("update.mode_off_hint"),
                 UpdateMode::Notify => t!("update.mode_notify_hint"),
                 UpdateMode::Install => t!("update.mode_install_hint"),

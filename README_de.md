@@ -45,7 +45,7 @@ Das Programm spricht Deutsch, Englisch, Polnisch und Spanisch: Es nimmt die Spra
 - **Auf Anzeige zeigen** – die Bilder im Vollbild auf einem Fernseher oder Beamer, der Ton auf dessen HDMI- oder DisplayPort-Ausgang verschoben
 - **Mixer und Bluetooth eingebaut** – die Geräte und Apps des Soundservers, Koppeln und *Verbunden halten* für einen Lautsprecher
 - **Zuhause auf dem Desktop** – MPRIS-Medientasten (Linux), eine Instanz, Playlist und Zustand mit axross geteilt
-- **Signierte Updates** – Optionen › Nach Updates suchen… installiert nur ein Release, das mit dem im Programm festgelegten Schlüssel signiert ist
+- **Signierte Updates** – fragt, bevor er danach sucht; Optionen › Nach Updates suchen… installiert nur ein Release, das mit dem im Programm festgelegten Schlüssel signiert ist
 
 ## Schnellstart
 

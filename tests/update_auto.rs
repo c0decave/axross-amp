@@ -995,7 +995,7 @@ fn edge_self_test_large_output_blocks_until_killed() {
 
 /// A player of 0.15 (it always wrote "update_check", false unless ticked)
 /// keeps its choice: off - "nothing goes to the network" - or, ticked,
-/// said; a new installation says when one is out (review 16, M3).
+/// said; a new installation asks first (review 16, M3).
 #[test]
 fn a_player_of_0_15_keeps_its_choice() {
     axross_amp::english_for_tests();
@@ -1028,7 +1028,7 @@ fn a_player_of_0_15_keeps_its_choice() {
     fs::write(&path, r#"{"design":"modern"}"#).unwrap();
     assert_eq!(
         axross_amp::state::read_amp(&path).update_mode,
-        UpdateMode::Notify
+        UpdateMode::Ask
     );
     fs::write(&path, r#"{"update_mode":"install","update_check":false}"#).unwrap();
     assert_eq!(

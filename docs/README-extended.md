@@ -140,8 +140,9 @@ Paths, the dump, the watchdog, reading a stack: [Logs and crash reports](LOGS.md
 *Options › Check for updates…* asks GitHub for the latest release and, when it is newer, offers
 *Download and install*.
 
-- **Three settings**: Off, Say when one is out (the default), Download and install by themselves.
-- **Looks** at the start and once a day; never on an offline or metered network.
+- **Asks first**: nothing goes to GitHub before you answer *Always*, *Yes* or *No*.
+- **Four settings**: Ask first (the default), Off, Say when one is out, Download and install by themselves.
+- **Looks** at the start and once a day where you allowed it; never on an offline or metered network.
 - **Checked** before anything is replaced: GitHub's hosts only, a signed `SHA256SUMS`
   (Ed25519, a pinned key), size and SHA-256, a `--self-test` run.
 - **Safe to undo**: the old program is kept until the new one has run for a minute; a failed

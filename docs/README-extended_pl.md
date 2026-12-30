@@ -138,8 +138,9 @@ Co robi, kiedy zostawia urządzenie w spokoju, ile kosztuje: [Bluetooth](BLUETOO
 *Opcje › Sprawdź aktualizacje…* pyta GitHub o najnowsze wydanie i, gdy jest nowsze, proponuje
 *Pobierz i zainstaluj*.
 
-- **Trzy ustawienia**: Wyłączone, Powiadom, gdy wyjdzie (domyślnie), Pobieraj i instaluj samodzielnie.
-- **Sprawdza** przy uruchomieniu i raz dziennie; nigdy w sieci offline ani taryfowej.
+- **Najpierw pyta**: nic nie trafia do GitHuba, zanim odpowiesz *Zawsze*, *Tak* lub *Nie*.
+- **Cztery ustawienia**: Najpierw pytaj (domyślnie), Wyłączone, Powiadom, gdy wyjdzie, Pobieraj i instaluj samodzielnie.
+- **Sprawdza** przy uruchomieniu i raz dziennie, jeśli pozwolisz; nigdy w sieci offline ani taryfowej.
 - **Sprawdzone** przed podmianą czegokolwiek: tylko hosty GitHuba, podpisany `SHA256SUMS`
   (Ed25519, zapisany klucz), rozmiar i SHA-256, uruchomienie `--self-test`.
 - **Bezpieczne do cofnięcia**: stary program zostaje, aż nowy działa przez minutę; nieudane uruchomienie

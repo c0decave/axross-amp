@@ -907,3 +907,10 @@ update.err.changed_new	the new program changed since it was checked; not started
 update.err.ended	the new program ended at its start ({status})
 update.err.missing	{path} is not there
 update.err.busy	another axross-amp is putting an update in place
+update.mode_ask	Ask first
+update.mode_ask_hint	Nothing goes to GitHub before you have answered
+update.ask_text	axross-amp would like to ask GitHub for a new version. GitHub sees your IP address and your version. May it?
+update.ask_off	Always: at the start and once a day. To switch it off for good: ⚙ → Options → Updates: Off.
+update.ask_always	Always
+update.ask_once	Yes
+update.ask_no	No

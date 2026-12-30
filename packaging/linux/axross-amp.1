@@ -101,11 +101,19 @@ Seconds without an answer from the window before the dump above (default
 5; 0 turns the watchdog off).
 .TP
 .B AXROSS_AMP_NO_UPDATE_CHECK
-Set to 1, true, yes or on: no check for new releases in the background.
+Set to 1, true, yes or on: no check for new releases in the background, and
+no question about one.
 .TP
 .BR SSL_CERT_FILE ", " SSL_CERT_DIR
 In a build with the Cargo feature \fBsystem-certs\fR: the certificate
 bundle and folders https connections trust (else the system's bundle).
+.SH NETWORK
+No connection is made without being asked for. Before the first automatic check
+for a new release (at GitHub, which sees the IP address and the version) the
+window asks: \fIAlways\fR, \fIYes\fR (this once) or \fINo\fR.
+\fIOptions\fR \(rA \fIUpdates\fR: \fIOff\fR switches it off for good.
+Connections made without an order at that moment are lines in the log: purpose
+and host.
 .SH SEE ALSO
 .BR pactl (1)
 .PP

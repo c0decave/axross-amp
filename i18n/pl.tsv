@@ -927,3 +927,10 @@ update.err.changed_new	nowy program zmienił się od sprawdzenia; nie uruchomion
 update.err.ended	nowy program zakończył się przy starcie ({status})
 update.err.missing	nie ma {path}
 update.err.busy	inny axross-amp właśnie instaluje aktualizację
+update.mode_ask	Najpierw pytaj
+update.mode_ask_hint	Nic nie trafia do GitHuba, zanim odpowiesz
+update.ask_text	axross-amp chce zapytać GitHuba o nową wersję. GitHub zobaczy przy tym twój adres IP i twoją wersję. Pozwolisz?
+update.ask_off	Zawsze: przy starcie i raz dziennie. Wyłączysz to na stałe: ⚙ → Opcje → Aktualizacje: Wyłączone.
+update.ask_always	Zawsze
+update.ask_once	Tak
+update.ask_no	Nie

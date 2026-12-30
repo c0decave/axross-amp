@@ -13,6 +13,8 @@ Back to the [README](../README.md) - the overview: the [extended README](README-
 - `axross-amp.log` - what the program does; `--debug` writes more, also to the terminal (and
   keeps the player there, as `--foreground` does). Five files of at most 5 MB
   (`axross-amp.log.1` … `.4`).
+- What the player connects to without being asked at that moment (the update check and download,
+  a radio connecting again) is a line with the time: purpose and host, nothing else.
 - `crash.log` - a line for every start (version, process id, time, platform), every panic with
   its place and stack, and the thread dumps below. It moves to `crash.log.1` at 1 MB.
 - Readable by you only (0600). No file contents, typed text, messages or passwords: thread

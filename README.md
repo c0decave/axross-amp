@@ -34,7 +34,7 @@ system mixer and Bluetooth built in. Linux, macOS and Windows.
 - **Show on display** - the pictures full screen on a TV or projector, the sound moved to its HDMI or DisplayPort output
 - **Mixer and Bluetooth built in** - the sound server's devices and apps, pairing, and *Keep connected* for a speaker
 - **At home on the desktop** - MPRIS media keys (Linux), one instance, the playlist and state shared with axross
-- **Signed updates** - Options › Check for updates… installs only a release signed by the key pinned in the program
+- **Signed updates** - asks before it looks for one; Options › Check for updates… installs only a release signed by the key pinned in the program
 
 ## Quickstart
 

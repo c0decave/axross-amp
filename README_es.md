@@ -45,7 +45,7 @@ los cuatro). Puedes cambiarlo con `--lang=xx`, la variable `AXROSS_LANG` u *Opci
 - **Mostrar en pantalla** – las imágenes a pantalla completa en un televisor o proyector, con el sonido movido a su salida HDMI o DisplayPort
 - **Mezclador y Bluetooth integrados** – los dispositivos y aplicaciones del servidor de sonido, emparejamiento y *Mantener conectado* para un altavoz
 - **En casa en el escritorio** – teclas multimedia MPRIS (Linux), una sola instancia, la lista y el estado compartidos con axross
-- **Actualizaciones firmadas** – Opciones › Buscar actualizaciones… solo instala una versión firmada con la clave fijada en el programa
+- **Actualizaciones firmadas** – pregunta antes de buscarlas; Opciones › Buscar actualizaciones… solo instala una versión firmada con la clave fijada en el programa
 
 ## Inicio rápido
 

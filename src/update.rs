@@ -1544,16 +1544,25 @@ pub fn first_start_done(target: &Path) {
 /// when asked (*Restart now*).
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum UpdateMode {
+    /// The default: nothing goes out before the user answered the question
+    /// (src/update_ui.rs).
+    Ask,
     Off,
     Notify,
     Install,
 }
 
 impl UpdateMode {
-    pub const ALL: [UpdateMode; 3] = [UpdateMode::Off, UpdateMode::Notify, UpdateMode::Install];
+    pub const ALL: [UpdateMode; 4] = [
+        UpdateMode::Ask,
+        UpdateMode::Off,
+        UpdateMode::Notify,
+        UpdateMode::Install,
+    ];
 
     pub fn key(self) -> &'static str {
         match self {
+            UpdateMode::Ask => "ask",
             UpdateMode::Off => "off",
             UpdateMode::Notify => "notify",
             UpdateMode::Install => "install",
@@ -1567,6 +1576,7 @@ impl UpdateMode {
     /// The entry's words in the language in use.
     pub fn text(self) -> String {
         match self {
+            UpdateMode::Ask => t!("update.mode_ask"),
             UpdateMode::Off => t!("update.mode_off"),
             UpdateMode::Notify => t!("update.mode_notify"),
             UpdateMode::Install => t!("update.mode_install"),
@@ -1575,6 +1585,7 @@ impl UpdateMode {
 
     pub fn label(self) -> &'static str {
         match self {
+            UpdateMode::Ask => "Ask first",
             UpdateMode::Off => "Off",
             UpdateMode::Notify => "Say when one is out",
             UpdateMode::Install => "Download and install by themselves",

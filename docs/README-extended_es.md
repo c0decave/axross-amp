@@ -139,8 +139,9 @@ Rutas, el volcado, el guardián, leer una pila: [Registros e informes de fallos]
 *Opciones › Buscar actualizaciones…* pregunta a GitHub por la última versión y, si es más nueva, ofrece
 *Descargar e instalar*.
 
-- **Tres ajustes**: Desactivadas, Avisar cuando haya una (el predeterminado), Descargar e instalar por sí mismas.
-- **Busca** al iniciar y una vez al día; nunca en una red sin conexión ni de datos medidos.
+- **Pregunta antes**: nada va a GitHub antes de que respondas *Siempre*, *Sí* o *No*.
+- **Cuatro ajustes**: Preguntar antes (el predeterminado), Desactivadas, Avisar cuando haya una, Descargar e instalar por sí mismas.
+- **Busca** al iniciar y una vez al día, si lo permites; nunca en una red sin conexión ni de datos medidos.
 - **Comprobado** antes de reemplazar nada: solo los hosts de GitHub, un `SHA256SUMS` firmado
   (Ed25519, una clave fijada), tamaño y SHA-256, una ejecución de `--self-test`.
 - **Fácil de deshacer**: el programa antiguo se conserva hasta que el nuevo haya funcionado un minuto; un

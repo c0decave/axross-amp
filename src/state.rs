@@ -271,7 +271,7 @@ impl Default for AmpSettings {
             display_restore_output: None,
             display_restore_profile: None,
             design: "modern".into(),
-            update_mode: crate::update::UpdateMode::Notify,
+            update_mode: crate::update::UpdateMode::Ask,
             face: String::new(),
             graphics: "auto".into(),
             generated_covers: true,
@@ -421,8 +421,15 @@ pub fn read_amp(path: &Path) -> AmpSettings {
     // daily after the update - review 16, M3. A new installation, with
     // neither, says when one is out.)
     use crate::update::UpdateMode;
+    // (0.17 wrote "notify" whether it was chosen or only the default: it
+    // counts as chosen with `update_chosen` beside it, written since 0.18 -
+    // without, the user is asked)
     if let Some(m) = text(&map, "update_mode").and_then(|m| UpdateMode::from_key(&m)) {
-        settings.update_mode = m;
+        let chosen = map.get("update_chosen").and_then(Value::as_bool) == Some(true);
+        settings.update_mode = match m {
+            UpdateMode::Notify if !chosen => UpdateMode::Ask,
+            m => m,
+        };
     } else if let Some(on) = map.get("update_check").and_then(Value::as_bool) {
         settings.update_mode = if on {
             UpdateMode::Notify
@@ -504,10 +511,20 @@ pub fn write_amp(path: &Path, settings: &AmpSettings) -> std::io::Result<()> {
         }),
     );
     map.insert("update_mode".into(), json!(settings.update_mode.key()));
+    if settings.update_mode == crate::update::UpdateMode::Notify {
+        map.insert("update_chosen".into(), json!(true));
+    } else {
+        map.remove("update_chosen");
+    }
     // (for a player of 0.15: whether it checks at its start)
     map.insert(
         "update_check".into(),
-        json!(settings.update_mode != crate::update::UpdateMode::Off),
+        // (false while not answered: an older version, which does not know
+        // "ask", then looks for nothing)
+        json!(matches!(
+            settings.update_mode,
+            crate::update::UpdateMode::Notify | crate::update::UpdateMode::Install
+        )),
     );
     if !settings.face.is_empty() {
         map.insert("face".into(), json!(settings.face));

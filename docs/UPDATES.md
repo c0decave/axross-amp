@@ -5,12 +5,31 @@ Back to the [README](../README.md) - the overview: the [extended README](README-
 *Options › Check for updates…* asks GitHub for the latest release and, when it is newer, offers
 *Download and install*.
 
+## Asked first
+
+Nothing goes to the network before you have said so. Before the first automatic check the player
+asks, in a strip above the status line (no window over the picture, no focus taken):
+
+| Answer | |
+|---|---|
+| **Always** | kept as *Say when one is out*; never asked again |
+| **Yes** | one check now; asked again at the next start |
+| **No** | nothing now; asked again at the next start. No answer is no |
+
+The destination is GitHub (`api.github.com`), which sees your IP address and the player's version.
+To switch it off for good: *Options › Updates: Off*.
+
+No question and no check: on a network the system says is offline or metered, with
+`AXROSS_AMP_NO_UPDATE_CHECK=1`, in a distribution's build or package without the updater, and in a
+program that uses the crate as a library (the Android app).
+
 ## When it looks
 
-- At the start and once a day, on a thread of its own; while minimised too, the day counted by
-  the wall clock.
+- With *Say when one is out* or *Download and install by themselves*: at the start and once a day,
+  on a thread of its own; while minimised too, the day counted by the wall clock.
 - Never on a network the system says is offline or metered (NetworkManager on Linux).
 - Never blocking the window or what plays.
+- Each such request is a line in the log ([LOGS.md](LOGS.md)): purpose and host, nothing else.
 
 ## The setting
 
@@ -18,13 +37,15 @@ In Options and the Updates window; kept in `axross-amp.json`.
 
 | Setting | |
 |---|---|
+| **Ask first** (default) | the question above |
 | **Off** | nothing goes to the network unless asked |
 | **Say when one is out** | a word in the status line |
 | **Download and install by themselves** | fetched, signature and checksum checked, the new program run once (`--self-test`) and put in place, exactly as by hand; never restarts the player |
 
-- A new installation says when one is out.
+- A new installation asks first. So does one that has *Say when one is out* from 0.17 or earlier,
+  where it was the default.
 - A player updated from 0.15 keeps 0.15's choice: off unless *Check for updates at start* was
-  ticked, then *Say when one is out*. A player before 0.15.0 is updated by hand once.
+  ticked, then *Say when one is out* (a choice made: not asked). A player before 0.15.0 is updated by hand once.
 - `AXROSS_AMP_NO_UPDATE_CHECK=1` keeps the background checks off whatever the setting says.
 - A distribution's build without the Cargo feature `updater`, or a package that installs
   `/etc/axross-amp/no-update-check`, never checks: the package manager updates it

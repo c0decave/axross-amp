@@ -139,8 +139,9 @@ Pfade, der Abzug, der Wächter, einen Stack lesen: [Logs und Absturzberichte](LO
 *Optionen › Nach Updates suchen…* fragt GitHub nach dem neuesten Release und bietet, wenn es neuer ist,
 *Herunterladen und installieren* an.
 
-- **Drei Einstellungen**: Aus, Sagen, wenn eines erscheint (Standard), Selbst herunterladen und installieren.
-- **Sucht** beim Start und einmal am Tag; nie in einem Offline-Netz oder einem getakteten Netz.
+- **Fragt vorher**: Nichts geht an GitHub, bevor du *Immer*, *Ja* oder *Nein* geantwortet hast.
+- **Vier Einstellungen**: Vorher fragen (Standard), Aus, Sagen, wenn eines erscheint, Selbst herunterladen und installieren.
+- **Sucht** beim Start und einmal am Tag, wenn du es erlaubt hast; nie in einem Offline-Netz oder einem getakteten Netz.
 - **Geprüft**, bevor etwas ersetzt wird: nur die Hosts von GitHub, eine signierte `SHA256SUMS`
   (Ed25519, ein festgelegter Schlüssel), Größe und SHA-256, ein `--self-test`-Lauf.
 - **Sicher rückgängig zu machen**: Das alte Programm bleibt, bis das neue eine Minute gelaufen ist; ein

@@ -9,6 +9,15 @@ reads whole.
 Four languages (German, English, Polish, Spanish); security fixes in zbus and zvariant.
 
 ### Changed
+- **No update check without asking.** Before the first automatic check the player asks, in a strip
+  above the status line: *Always* (at the start and once a day, kept), *Yes* (this once) or *No*.
+  Nothing goes to GitHub before the answer. *Options › Updates: Off* switches it off for good.
+  *Say when one is out* was the default up to 0.17.5 and the settings file does not tell a default
+  from a choice, so who has it is asked once; *Off* and *Download and install by themselves* stay.
+- A radio station that was the current track when the player was closed is connected to when you
+  play it, no longer at the start.
+- What the player connects to without being asked at that moment (the update check and download, a
+  radio connecting again) is a line in the log: purpose and host, nothing else.
 - **The default language is now German.** Up to 0.17.5 the window was always English. Now it is in
   the system's language where that is German, English, Polish or Spanish, and in German everywhere
   else (French, Italian, `C`, `POSIX`, nothing set). To get English: ⚙ → *Optionen* → *Sprache* →

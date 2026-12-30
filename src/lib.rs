@@ -39,6 +39,7 @@ pub use language::{
 
 pub mod analyzer;
 pub mod app;
+pub mod background;
 pub mod bidi;
 #[cfg(target_os = "linux")]
 pub mod bluetooth;

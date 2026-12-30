@@ -18,6 +18,9 @@ axross-amp --version                # its version; --help (-h) the options and k
 
 `--self-test` and `--after-update` are the updater's own.
 
+Before the first automatic update check the player asks (*Always* / *Yes* / *No*); nothing goes out
+before the answer ([Updates](UPDATES.md)).
+
 ## Language
 
 The window, `--help` and what the program prints on the command line are in German, English,

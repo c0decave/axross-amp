@@ -1122,7 +1122,20 @@ impl App {
         if !args.is_empty() {
             app.add(&args, Then::Play);
         } else if saved.current >= 0 {
-            app.play_index(saved.current as usize, saved.position_ms, false);
+            let current = saved.current as usize;
+            let stream = app
+                .playlist
+                .tracks
+                .get(current)
+                .is_some_and(|t| playlist::is_stream(&t.path));
+            if stream {
+                // (a radio is not connected to before it is played: the
+                // start of the program is no order to)
+                app.playlist.play(current);
+                app.select(Some(current));
+            } else {
+                app.play_index(current, saved.position_ms, false);
+            }
         }
         app
     }
@@ -1456,6 +1469,13 @@ impl App {
         self.album_covers.len()
     }
 
+    /// (tests: another updater, with a server of their own)
+    #[doc(hidden)]
+    pub fn set_updater(&mut self, updater: crate::update_ui::Updater) {
+        self.updater = updater;
+    }
+
+    #[doc(hidden)]
     pub fn settings_update_mode(&self) -> crate::update::UpdateMode {
         self.amp.update_mode
     }
@@ -7630,6 +7650,24 @@ impl App {
                     });
                 })
             });
+        // (the question before the first update check: a strip of its own
+        // above the status line - nothing covered, not while the picture
+        // fills the window)
+        if self.updater.asking() && !self.big_visual {
+            egui::Panel::bottom("update-question")
+                .frame(
+                    egui::Frame::new()
+                        .fill(th().ground)
+                        .inner_margin(egui::Margin::symmetric(8, 6)),
+                )
+                .show(ui, |ui| {
+                    column(ui, &mut |ui| {
+                        if self.updater.question(ui, &mut self.amp.update_mode) {
+                            self.amp_dirty = true;
+                        }
+                    })
+                });
+        }
         egui::CentralPanel::default()
             .frame(egui::Frame::new().fill(th().ground).inner_margin(10.0))
             .show(ui, |ui| {

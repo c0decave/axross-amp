@@ -2806,6 +2806,13 @@ fn produce(
             ),
         });
         wait(1 << (tries - 1), cancel);
+        if !cancel.load(Ordering::Relaxed) {
+            crate::background::log(
+                "radio reconnect",
+                crate::background::host(url),
+                "connecting again",
+            );
+        }
     }
 }
 
