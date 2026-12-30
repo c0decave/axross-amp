@@ -433,6 +433,11 @@ fn the_window_fits_at_its_default_size_in_every_language() {
 #[test]
 fn the_menus_and_the_file_dialog_fit_the_smallest_window_in_every_language() {
     let _guard = LANGUAGE.lock().unwrap_or_else(|e| e.into_inner());
+    // (the file dialog opens in the current folder, and its path bar shows
+    // the end of a long path: the rest is scrolled out on the left, unseen.
+    // In "/" there is nothing to scroll, wherever the tests run)
+    #[cfg(unix)]
+    std::env::set_current_dir("/").unwrap();
     let home = Scratch::new("i18n-small");
     let mut bad = Vec::new();
     for lang in Lang::ALL {

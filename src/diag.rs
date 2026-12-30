@@ -6499,8 +6499,61 @@ mod tests {
             Err(std::fs::TryLockError::WouldBlock)
         ));
         drop(held);
-        other.try_lock().unwrap();
+        // flock(2) belongs to the open file description, not to the descriptor: another test's
+        // fork (before its exec) holds a copy of `held`'s description until the exec closes it
+        // (the descriptor is close-on-exec), so the lock may outlive the drop for a moment.
+        // Retried for up to 5 s; a lock that is never freed still fails.
+        let t = Instant::now();
+        loop {
+            match other.try_lock() {
+                Ok(()) => break,
+                Err(std::fs::TryLockError::WouldBlock) if t.elapsed() < Duration::from_secs(5) => {
+                    std::thread::sleep(Duration::from_millis(10));
+                }
+                Err(e) => panic!("the lock was not freed by the drop: {e:?}"),
+            }
+        }
         drop(other);
+        let _ = fs::remove_dir_all(&dir);
+    }
+
+    /// The same, with processes being spawned all the time (review 4's probe: without the retry
+    /// a try_lock right after the drop failed in a fifth of the rounds).
+    #[cfg(unix)]
+    #[test]
+    fn the_lock_is_freed_by_a_drop_even_while_processes_are_spawned() {
+        let dir = temp("lockspawn");
+        make_private_dir(&dir).unwrap();
+        let stop = Arc::new(AtomicBool::new(false));
+        let spawners: Vec<_> = (0..3)
+            .map(|_| {
+                let s = stop.clone();
+                std::thread::spawn(move || {
+                    while !s.load(Ordering::Relaxed) {
+                        let _ = std::process::Command::new("true").status();
+                    }
+                })
+            })
+            .collect();
+        for i in 0..300 {
+            let path = dir.join(format!("l{}.log", i % 4));
+            let held = lock_file(&path).expect("the lock");
+            let other = open_private_as(&dir.join(format!("l{}.log.lock", i % 4)), true).unwrap();
+            assert!(matches!(
+                other.try_lock(),
+                Err(std::fs::TryLockError::WouldBlock)
+            ));
+            drop(held);
+            let t = Instant::now();
+            while other.try_lock().is_err() {
+                assert!(t.elapsed() < Duration::from_secs(5), "the lock was never freed (round {i})");
+                std::thread::sleep(Duration::from_millis(1));
+            }
+        }
+        stop.store(true, Ordering::Relaxed);
+        for s in spawners {
+            s.join().unwrap();
+        }
         let _ = fs::remove_dir_all(&dir);
     }
 

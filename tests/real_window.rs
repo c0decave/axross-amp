@@ -191,12 +191,15 @@ fn run(
     let idle = (cpu_seconds(pid) - c2) / t2.elapsed().as_secs_f64();
     let said = std::fs::read_to_string(home.join(format!("app-{face}.log"))).unwrap_or_default();
     // (an end-to-end freeze check for free: the GUI-stall watchdog was on all
-    // along - src/diag.rs - and wrote no stall)
+    // along - src/diag.rs, its start is in the log - and wrote no stall; a run
+    // without an entry leaves crash.log empty)
     let crash =
         std::fs::read_to_string(home.join("state/axross-amp/logs/crash.log")).unwrap_or_default();
+    let log = std::fs::read_to_string(home.join("state/axross-amp/logs/axross-amp.log"))
+        .unwrap_or_default();
     assert!(
-        crash.contains("--- axross-amp "),
-        "{face}: no crash.log header: {crash}"
+        log.contains("; stall watchdog ") && !log.contains("; stall watchdog off"),
+        "{face}: the stall watchdog was not on: {log}"
     );
     assert!(
         !crash.contains("thread dump (GUI stall"),
@@ -597,9 +600,11 @@ fn at_rest_the_watchdog_asks_for_few_frames_and_sees_the_window_wait_for_events(
     );
     let crash =
         std::fs::read_to_string(home.join("state/axross-amp/logs/crash.log")).unwrap_or_default();
+    let log = std::fs::read_to_string(home.join("state/axross-amp/logs/axross-amp.log"))
+        .unwrap_or_default();
     assert!(
-        crash.contains("--- axross-amp "),
-        "no crash.log header: {crash}"
+        log.contains("; stall watchdog ") && !log.contains("; stall watchdog off"),
+        "the stall watchdog was not on: {log}"
     );
     assert!(
         !crash.contains("thread dump (GUI stall"),
