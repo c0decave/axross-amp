@@ -15,7 +15,7 @@ Each [release](https://github.com/c0decave/axross-amp/releases) has these files 
 | macOS | `axross-amp-VERSION-macos-universal.tar.gz` | the binary |
 | Windows x64 | `axross-amp-VERSION-windows-x64.zip` | `axross-amp.exe`, a GUI program (no console window) |
 | any | `cargo install axross-amp` or `brew install c0decave/axross/axross-amp` | from source: see [Building](BUILDING.md) for what it needs |
-| from source | see [Building](BUILDING.md) | a recent stable Rust; releases are built with the current one |
+| from source | see [Building](BUILDING.md) | a recent stable Rust; releases are built with the one `rust-toolchain.toml` pins |
 
 - **Every archive** unpacks into a folder of its own, `axross-amp-VERSION-...`, holding:
   - the program and `README.md`;

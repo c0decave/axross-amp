@@ -1,0 +1,7 @@
+# The Rust that CI and the release builds use: a build is made with a known compiler, not
+# whatever "stable" is that day (and a new clippy cannot fail the build by itself). Raised by hand,
+# as a change of its own.
+[toolchain]
+channel = "1.100.0"
+profile = "minimal"
+components = ["clippy", "rustfmt"]

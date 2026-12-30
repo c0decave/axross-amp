@@ -21,7 +21,7 @@ cargo build --release --locked --no-default-features --features system-certs
 - A package of a default build can still turn the update check off: install
   an empty `/etc/axross-amp/no-update-check`. The variable
   `AXROSS_AMP_NO_UPDATE_CHECK=1` turns the background checks off at run time.
-- Rust: edition 2024; the CI builds with the current stable Rust. `Cargo.lock`
+- Rust: edition 2024; the CI builds with the Rust that `rust-toolchain.toml` pins. `Cargo.lock`
   is what our releases are built and tested with; the minimum versions in
   `Cargo.toml` are what the code needs, so a distribution may build against
   its own crate versions.

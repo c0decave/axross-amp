@@ -6,7 +6,7 @@
 # with the CHANGELOG's notes for that version - with this workflow's own
 # GITHUB_TOKEN, no stored secret. Nothing is built before the supply-chain
 # gate and the tests (ci.yml) pass. Third-party actions are pinned by commit, as axross pins them; the
-# Rust toolchain comes from rustup, which the runners carry; the AppImage
+# Rust toolchain is the one rust-toolchain.toml pins, from rustup; the AppImage
 # tools are fetched by scripts/fetch_appimagetool.sh and checked against
 # their pinned SHA-256.
 
@@ -66,9 +66,11 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
-      - name: Rust (rustup, stable)
+      - name: Rust (rustup, the channel of rust-toolchain.toml)
         run: |
-          curl --proto '=https' --tlsv1.2 -sSf https://sh.rustup.rs | sh -s -- -y --profile minimal --default-toolchain stable
+          channel=$(sed -n 's/^channel *= *"\(.*\)"/\1/p' rust-toolchain.toml)
+          test -n "$channel"
+          curl --proto '=https' --tlsv1.2 -sSf https://sh.rustup.rs | sh -s -- -y --profile minimal --default-toolchain "$channel"
           echo "$HOME/.cargo/bin" >> "$GITHUB_PATH"
       - name: Build
         run: cargo build --release --locked
@@ -103,9 +105,11 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
-      - name: Rust (rustup, stable; Apple silicon and Intel)
+      - name: Rust (rustup, the channel of rust-toolchain.toml; Apple silicon and Intel)
         run: |
-          rustup toolchain install stable --profile minimal && rustup default stable
+          channel=$(sed -n 's/^channel *= *"\(.*\)"/\1/p' rust-toolchain.toml)
+          test -n "$channel"
+          rustup toolchain install "$channel" --profile minimal && rustup default "$channel"
           rustup target add aarch64-apple-darwin x86_64-apple-darwin
       - name: Build (arm64)
         run: cargo build --release --locked --target aarch64-apple-darwin
@@ -148,8 +152,12 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
-      - name: Rust (rustup, stable)
-        run: rustup toolchain install stable --profile minimal; rustup default stable
+      - name: Rust (rustup, the channel of rust-toolchain.toml)
+        shell: bash
+        run: |
+          channel=$(sed -n 's/^channel *= *"\(.*\)"/\1/p' rust-toolchain.toml)
+          test -n "$channel"
+          rustup toolchain install "$channel" --profile minimal && rustup default "$channel"
       - name: Build
         run: cargo build --release --locked
       - name: A GUI program (no console window beside it)

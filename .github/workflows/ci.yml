@@ -74,8 +74,15 @@ jobs:
     runs-on: ${{ matrix.os }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-      - name: Rust (rustup, stable, with clippy and rustfmt)
-        run: rustup toolchain install stable --profile minimal --component clippy,rustfmt && rustup default stable
+      # (pinned in rust-toolchain.toml: a new clippy must not fail the build by itself)
+      - name: Rust (rustup, the channel of rust-toolchain.toml, with clippy and rustfmt)
+        shell: bash
+        run: |
+          channel=$(sed -n 's/^channel *= *"\(.*\)"/\1/p' rust-toolchain.toml)
+          test -n "$channel"
+          rustup toolchain install "$channel" --profile minimal --component clippy,rustfmt
+          rustup default "$channel"
+          rustc --version
       # (the window test's real window: Xvfb, and the libraries winit loads
       # by name - the runners have no libxkbcommon-x11, and winit panicked
       # without it: no frame, exit status 101)
@@ -152,8 +159,16 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
-      - name: Rust (rustup, stable)
-        run: rustup toolchain install stable --profile minimal && rustup default stable
+      # (clippy and rustfmt although this job runs neither: rustup would fetch
+      # what the file names and is missing, and the tests below have no network)
+      - name: Rust (rustup, the channel of rust-toolchain.toml)
+        shell: bash
+        run: |
+          channel=$(sed -n 's/^channel *= *"\(.*\)"/\1/p' rust-toolchain.toml)
+          test -n "$channel"
+          rustup toolchain install "$channel" --profile minimal --component clippy,rustfmt
+          rustup default "$channel"
+          rustc --version
       - name: Libraries and the validators (ALSA and libopus headers; appstreamcli, desktop-file-validate, groff)
         run: sudo apt-get update && sudo apt-get install -y --no-install-recommends libasound2-dev libopus-dev pkg-config appstream desktop-file-utils groff-base
       - name: The shared kit's files are as upstream (kit.lock), and the catalogs are complete in de, en, pl and es
