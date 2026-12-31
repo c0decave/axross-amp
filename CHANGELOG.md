@@ -4,7 +4,7 @@ axross-amp is axross's Media Player as a program of its own, in Rust. The
 versions before 0.14.0 were not published; they are listed so the history
 reads whole.
 
-## 0.18.0 - 2026-12-30
+## 0.18.0 - 2026-12-31
 
 Four languages (German, English, Polish, Spanish); security fixes in zbus and zvariant.
 

@@ -120,7 +120,7 @@
     </screenshot>
   </screenshots>
   <releases>
-    <release version="0.18.0" date="2026-12-30">
+    <release version="0.18.0" date="2026-12-31">
       <description>
         <p>German, English, Polish and Spanish; where the system's language is none of these, the window is now German (before: English). zbus 5.19.2 and zvariant 5.15.2: security fixes (RUSTSEC-2026-0724, -0740, -0741).</p>
       </description>
